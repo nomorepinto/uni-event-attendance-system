@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useAttendanceStore, AttendanceRecord } from "@/store/useAttendanceStore";
+import {
+  parseAttendanceRecord,
+  useAttendanceStore,
+  AttendanceRecord,
+} from "@/store/useAttendanceStore";
 import { useEventsStore } from "@/store/useEventsStore";
 import { useOrganizationsStore } from "@/store/useOrganizationsStore";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -25,7 +29,7 @@ import {
   AlertDialogFooter,
   AlertDialogClose,
 } from "@/components/ui/alert-dialog";
-import { Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import {
   apiErrorMessage,
   readResponseJson,
@@ -49,6 +53,8 @@ export function AttendanceDashboard() {
   const [recordToDelete, setRecordToDelete] = useState<AttendanceRecord | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   useEffect(() => {
     // EventSelector already loads these on the scanner page; this is a
@@ -86,6 +92,66 @@ export function AttendanceDashboard() {
       organization?.includes(query) === true
     );
   });
+
+  const handleRefresh = async () => {
+    if (!selectedEventPK) {
+      return;
+    }
+
+    const { replaceAttendanceForEvent, setAlert } = useAttendanceStore.getState();
+    const eventId = selectedEventPK.replace(/^EVENT#/, "");
+    setIsRefreshing(true);
+    setRefreshError(null);
+
+    try {
+      const response = await fetch(
+        `/api/events/${encodeURIComponent(eventId)}/checkins?format=json`,
+        { cache: "no-store" },
+      );
+      const data = await readResponseJson(response);
+      if (!response.ok) {
+        throw new Error(
+          apiErrorMessage(data, "Failed to refresh attendance."),
+        );
+      }
+
+      const checkIns =
+        typeof data === "object" &&
+        data !== null &&
+        Array.isArray((data as { checkIns?: unknown }).checkIns)
+          ? (data as { checkIns: unknown[] }).checkIns
+          : null;
+      if (!checkIns) {
+        throw new Error("Failed to refresh attendance.");
+      }
+
+      const records = checkIns
+        .map((item) => parseAttendanceRecord(selectedEventPK, item))
+        .filter((record): record is AttendanceRecord => record !== null)
+        .sort((left, right) => right.timestamp - left.timestamp);
+
+      // Reconciles with any pending local scans not yet returned by the
+      // server and clears attendanceLoading.
+      replaceAttendanceForEvent(selectedEventPK, records);
+    } catch (error) {
+      console.error("Failed to refresh attendance:", error);
+      setRefreshError(
+        requestErrorMessage(
+          error,
+          "Failed to refresh attendance. Please try again.",
+        ),
+      );
+      setAlert(
+        "error",
+        requestErrorMessage(
+          error,
+          "Failed to refresh attendance. Please try again.",
+        ),
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleExportCsv = async () => {
     if (!selectedEventPK) {
@@ -214,6 +280,17 @@ export function AttendanceDashboard() {
           <div className="flex items-center gap-2">
             <Button
               disabled={!selectedEventPK || attendanceLoading}
+              loading={isRefreshing}
+              onClick={handleRefresh}
+              size="sm"
+              variant="outline"
+            >
+              <RefreshCw data-slot="icon" />
+              Refresh
+            </Button>
+
+            <Button
+              disabled={!selectedEventPK || attendanceLoading}
               loading={isExporting}
               onClick={handleExportCsv}
               size="sm"
@@ -236,6 +313,9 @@ export function AttendanceDashboard() {
         </div>
         {exportError ? (
           <p className="text-xs text-destructive">{exportError}</p>
+        ) : null}
+        {refreshError ? (
+          <p className="text-xs text-destructive">{refreshError}</p>
         ) : null}
       </CardHeader>
 
