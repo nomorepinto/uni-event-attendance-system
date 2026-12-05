@@ -431,6 +431,22 @@ export function StudentDetailsForm() {
                   />
                   I&apos;m a guest
                 </label>
+                <p className="text-xs text-destructive">
+                  Only check this if you are NOT a Mapúa student — checking it
+                  means your attendance is registered as a guest, without a
+                  student number, program or department.
+                </p>
+                {isGuest ? (
+                  <Alert variant="warning">
+                    <TriangleAlertIcon />
+                    <AlertTitle>Guests are not Mapúan students</AlertTitle>
+                    <AlertDescription>
+                      This option is for non-Mapúa attendees only. Mapúa
+                      students must uncheck this and enter their student
+                      number.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
                 {isGuest ? (
                   <Alert variant="warning">
                     <TriangleAlertIcon />
