@@ -69,13 +69,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (result.status === "not-member") {
-      return NextResponse.json(
-        { error: "Member does not belong to the selected organization" },
-        { status: 403 },
-      );
-    }
-
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
     console.error("Error in POST /api/checkin:", error);

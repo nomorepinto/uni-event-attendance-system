@@ -26,10 +26,7 @@ import { Fieldset } from "@/components/ui/fieldset";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useQrCode } from "@/hooks/use-qr-code";
-import {
-  parseOrganizationOptions,
-  type OrganizationOption,
-} from "@/lib/organizations";
+import { type OrganizationOption } from "@/lib/organizations";
 import {
   apiErrorMessage,
   readResponseJson,
@@ -45,7 +42,6 @@ type ErrorModal = {
 type QrMemberContext = {
   studentId: string;
   organization: OrganizationOption | null;
-  organizations: OrganizationOption[];
 };
 
 export function RetrieveQrForm() {
@@ -100,7 +96,6 @@ export function RetrieveQrForm() {
         return;
       }
 
-      const organizations = parseOrganizationOptions(data);
       const currentOrganizationId = readCurrentOrganization(data);
       const url = await generate(studentNumber);
       if (!url) {
@@ -114,12 +109,9 @@ export function RetrieveQrForm() {
 
       setQrMemberContext({
         studentId: studentNumber,
-        organization:
-          organizations.find((item) => item.value === currentOrganizationId) ??
-          (currentOrganizationId
-            ? { label: currentOrganizationId, value: currentOrganizationId }
-            : null),
-        organizations,
+        organization: currentOrganizationId
+          ? { label: currentOrganizationId, value: currentOrganizationId }
+          : null,
       });
 
       setTimeout(() => {
@@ -197,10 +189,9 @@ export function RetrieveQrForm() {
         {dataUrl && qrMemberContext ? (
           <QrCodePreview
             key={qrMemberContext.studentId}
-            allowAddOrganizations
             dataUrl={dataUrl}
+            editable
             organization={qrMemberContext.organization}
-            organizations={qrMemberContext.organizations}
             ref={qrRef}
             studentId={qrMemberContext.studentId}
           />

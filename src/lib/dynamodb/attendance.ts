@@ -5,24 +5,18 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { dynamodb, tableName } from "@/lib/dynamodb/client";
-import {
-  getMember,
-  getMembers,
-  isMemberOfOrganization,
-} from "@/lib/dynamodb/members";
+import { getMember, getMembers } from "@/lib/dynamodb/members";
 import { formatAttendanceClockTime } from "@/lib/scan-time";
 import {
   eventItemKey,
   memberItemKey,
-  organizationItemKey,
   studentIdFromMemberKey,
 } from "@/store/dynamodb-keys";
 
 export type CheckInResult =
   | { status: "created" }
   | { status: "already-checked-in" }
-  | { status: "member-not-found" }
-  | { status: "not-member" };
+  | { status: "member-not-found" };
 
 export type LeaveResult =
   | { status: "updated" }
@@ -59,13 +53,6 @@ export async function checkIn(
 
   const memberOrganization = member.current_organization.trim();
 
-  if (
-    memberOrganization &&
-    !(await isMemberOfOrganization(studentId, memberOrganization))
-  ) {
-    return { status: "not-member" };
-  }
-
   const now = new Date();
   const scannedAt = attendance?.scannedAt ?? formatAttendanceClockTime(now);
   const timestamp = attendance?.timestamp ?? now.getTime();
@@ -74,21 +61,6 @@ export async function checkIn(
     await dynamodb.send(
       new TransactWriteCommand({
         TransactItems: [
-          ...(memberOrganization
-            ? [
-                {
-                  ConditionCheck: {
-                    TableName: tableName(),
-                    Key: {
-                      PK: organizationItemKey(memberOrganization),
-                      SK: memberSK,
-                    },
-                    ConditionExpression:
-                      "attribute_exists(PK) AND attribute_exists(SK)",
-                  },
-                },
-              ]
-            : []),
           {
             Put: {
               TableName: tableName(),
@@ -118,7 +90,7 @@ export async function checkIn(
       );
       return existing.Item
         ? { status: "already-checked-in" }
-        : { status: "not-member" };
+        : { status: "created" };
     }
 
     throw error;

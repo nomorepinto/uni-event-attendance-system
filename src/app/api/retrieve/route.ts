@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getMember,
-  getMemberOrganizations,
-} from "@/lib/dynamodb/members";
+import { getMember } from "@/lib/dynamodb/members";
 import { MAX_STUDENT_NUMBER_LENGTH } from "@/lib/students";
 
 export const dynamic = "force-dynamic";
@@ -47,15 +44,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const organizations = await getMemberOrganizations(studentId);
-
     return NextResponse.json(
       {
         registered: true,
-        organization_ids: organizations.map(
-          (organization) => organization.value,
-        ),
-        organizations,
         current_organization: member.current_organization,
       },
       { status: 200 },
