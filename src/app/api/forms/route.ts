@@ -33,7 +33,11 @@ export async function POST(request: NextRequest) {
       course,
       department,
       organizationId,
+      isGuest,
     } = parsed.value;
+    // Guests have no student number: a crypto UUID becomes their member id,
+    // the MEMBER#<uuid> PK/SK, and the payload imprinted in their QR code.
+    const memberId = isGuest ? crypto.randomUUID() : studentId;
     const selectedOrganization = organizationId
       ? await getOrganization(organizationId)
       : null;
@@ -56,7 +60,7 @@ export async function POST(request: NextRequest) {
     const result = await registerMember(
       {
         full_name: fullName,
-        student_id: studentId,
+        student_id: memberId,
         course,
         department,
         current_organization: organizationId,
@@ -79,7 +83,8 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         status: result.status,
-        student_id: studentId,
+        student_id: memberId,
+        is_guest: isGuest,
         organization: selectedOrganization,
         current_organization: organizationId,
       },

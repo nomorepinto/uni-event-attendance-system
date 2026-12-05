@@ -15,6 +15,7 @@ export type MemberRegistrationInput = {
   course: string;
   department: string;
   organizationId: string;
+  isGuest: boolean;
 };
 
 export type MemberRegistrationInputResult =
@@ -45,6 +46,28 @@ export function parseMemberRegistrationInput(
     typeof record.organization_id === "string"
       ? record.organization_id.trim()
       : "";
+  const isGuest = record.is_guest === true;
+
+  if (isGuest) {
+    // Guests get a server-generated UUID as their id, so the student-number
+    // length rule does not apply and the submitted student_id, course, and
+    // department values are ignored. A real organization is mandatory.
+    if (!fullName || !organizationId) {
+      return { ok: false, reason: "invalid" };
+    }
+
+    return {
+      ok: true,
+      value: {
+        fullName,
+        studentId: "",
+        course: "",
+        department: "",
+        organizationId,
+        isGuest: true,
+      },
+    };
+  }
 
   if (studentId.length > MAX_STUDENT_NUMBER_LENGTH) {
     return { ok: false, reason: "student-number-too-long" };
@@ -68,6 +91,7 @@ export function parseMemberRegistrationInput(
       course,
       department,
       organizationId,
+      isGuest: false,
     },
   };
 }

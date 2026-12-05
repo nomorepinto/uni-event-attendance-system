@@ -3,6 +3,11 @@
 import Image from "next/image";
 import { useEffect, useState, type Ref } from "react";
 import { AsyncLoadingOverlay } from "@/components/AsyncLoadingOverlay";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -35,6 +40,7 @@ type QrCodePreviewProps = {
   studentId: string;
   organization?: OrganizationOption | null;
   editable?: boolean;
+  isGuest?: boolean;
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -43,12 +49,14 @@ export function QrCodePreview({
   studentId,
   organization = null,
   editable = false,
+  isGuest = false,
   ref,
 }: QrCodePreviewProps) {
   if (!editable) {
     return (
       <StaticQrCodePreview
         dataUrl={dataUrl}
+        isGuest={isGuest}
         organization={organization}
         ref={ref}
         studentId={studentId}
@@ -70,11 +78,13 @@ function StaticQrCodePreview({
   dataUrl,
   studentId,
   organization,
+  isGuest,
   ref,
 }: {
   dataUrl: string;
   studentId: string;
   organization: OrganizationOption | null;
+  isGuest: boolean;
   ref?: Ref<HTMLDivElement>;
 }) {
   return (
@@ -100,6 +110,15 @@ function StaticQrCodePreview({
         Right-click (or long press) and save this QR code image. You will need
         it to scan in at events.
       </p>
+      {isGuest ? (
+        <Alert variant="warning">
+          <AlertTitle>Screenshot this QR code now</AlertTitle>
+          <AlertDescription>
+            Lost guest codes cannot be reissued or retrieved, and attendance
+            will not be counted.
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }
