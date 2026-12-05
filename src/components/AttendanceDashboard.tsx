@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAttendanceStore, AttendanceRecord } from "@/store/useAttendanceStore";
 import { useEventsStore } from "@/store/useEventsStore";
+import { useOrganizationsStore } from "@/store/useOrganizationsStore";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,11 +40,27 @@ export function AttendanceDashboard() {
     (state) => state.removeAttendanceRecord,
   );
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
+  const organizations = useOrganizationsStore((state) => state.organizations);
+  const loadOrganizations = useOrganizationsStore(
+    (state) => state.loadOrganizations,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [isClearAllOpen, setIsClearAllOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<AttendanceRecord | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // EventSelector already loads these on the scanner page; this is a
+    // no-op when loaded and deduped inside the store otherwise.
+    void loadOrganizations();
+  }, [loadOrganizations]);
+
+  const organizationLabels = useMemo(
+    () =>
+      new Map(organizations.map((org) => [org.value, org.label])),
+    [organizations],
+  );
 
   const totalScansCount = attendanceHistory.length;
 
@@ -57,12 +74,16 @@ export function AttendanceDashboard() {
     const id = item.member.student_id.toLowerCase();
     const course = item.member.course.toLowerCase();
     const department = item.member.department.toLowerCase();
+    const organization = organizationLabels.get(
+      item.member_organization,
+    )?.toLowerCase();
 
     return (
       name.includes(query) ||
       id.includes(query) ||
       course.includes(query) ||
-      department.includes(query)
+      department.includes(query) ||
+      organization?.includes(query) === true
     );
   });
 
@@ -286,6 +307,7 @@ export function AttendanceDashboard() {
                 <TableHead>Name</TableHead>
                 <TableHead>Student ID</TableHead>
                 <TableHead>Program</TableHead>
+                <TableHead>Organization</TableHead>
                 <TableHead className="text-right">Entered</TableHead>
                 <TableHead className="text-right">Left</TableHead>
                 <TableHead className="w-10 text-center">Action</TableHead>
@@ -301,6 +323,7 @@ export function AttendanceDashboard() {
                     <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                    <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                     <TableCell><Skeleton className="ml-auto h-4 w-14" /></TableCell>
                     <TableCell><Skeleton className="ml-auto h-4 w-14" /></TableCell>
                     <TableCell><Skeleton className="mx-auto size-6" /></TableCell>
@@ -308,7 +331,7 @@ export function AttendanceDashboard() {
                 ))
               ) : filteredRecords.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
                     {emptyMessage}
                   </TableCell>
                 </TableRow>
@@ -317,6 +340,8 @@ export function AttendanceDashboard() {
                   const name = item.member.full_name || "—";
                   const id = item.member.student_id || "—";
                   const course = item.member.course || "—";
+                  const organization =
+                    organizationLabels.get(item.member_organization) || "—";
 
                   return (
                     <TableRow key={item.id} className="group">
@@ -326,6 +351,7 @@ export function AttendanceDashboard() {
                       <TableCell className="font-medium text-foreground">{name}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{id}</TableCell>
                       <TableCell className="text-muted-foreground">{course}</TableCell>
+                      <TableCell className="text-muted-foreground">{organization}</TableCell>
                       <TableCell className="text-right text-muted-foreground font-mono text-xs">
                         {item.scannedAt}
                       </TableCell>
