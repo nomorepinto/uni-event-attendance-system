@@ -99,14 +99,13 @@ export function EventSelector() {
     ) ?? null;
 
   useEffect(() => {
-    setSelectedEventPK(null);
-    setSelectedOrganizationId(null);
+    // Do NOT clear the selection here. The organization/event choice is
+    // persisted in useEventsStore and must survive a browser refresh; the
+    // mount effect previously nulled it right after rehydration (and then
+    // re-persisted the nulls). ScannerWorkspace reloads the event list from
+    // the persisted selectedOrganizationId on its own.
     void loadOrganizations();
-  }, [
-    loadOrganizations,
-    setSelectedEventPK,
-    setSelectedOrganizationId,
-  ]);
+  }, [loadOrganizations]);
 
   const organizationKey = selectedOrganizationId
     ? organizationItemKey(selectedOrganizationId)
