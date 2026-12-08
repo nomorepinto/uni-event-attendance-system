@@ -5,7 +5,7 @@ import { JwtExpiredError } from "aws-jwt-verify/error";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
-import { refreshAccessToken, type CognitoTokenSet } from "@/lib/auth/cognito";
+import { refreshAccessToken, emailForUsername, type CognitoTokenSet } from "@/lib/auth/cognito";
 import { getCognitoConfig } from "@/lib/auth/config";
 import { getOrganizationForAccount } from "@/lib/dynamodb/organizations";
 import {
@@ -116,20 +116,35 @@ export async function verifyAccessToken(
   try {
     const payload = (await getAccessVerifier().verify(token)) as {
       "cognito:groups"?: unknown;
+      email?: unknown;
       username?: unknown;
     };
     const rawGroups = payload["cognito:groups"];
     const groups = Array.isArray(rawGroups)
       ? rawGroups.filter((group): group is string => typeof group === "string")
       : [];
-    // Cognito user names are case-insensitive, but DynamoDB keys are not. Every
-    // consumer of this value (the MEMBER# key, assigned_email matching) treats
-    // the lower-cased email as canonical, so normalise it here at the trust
-    // boundary instead of at each call site.
-    const username =
-      typeof payload.username === "string"
-        ? payload.username.trim().toLocaleLowerCase("en-US")
+    // The pool signs users in with email, so its stored user name — and the
+    // `username` claim — is a generated UUID. The app keys member items and
+    // assigned_email by the lower-cased address, so resolve it here rather than
+    // at each call site: prefer the token's email claim, then ask Cognito.
+    const claimedEmail =
+      typeof payload.email === "string" && payload.email.includes("@")
+        ? payload.email
         : "";
+    const claimedUsername =
+      typeof payload.username === "string" ? payload.username : "";
+    const identity = claimedEmail || (await emailForUsername(claimedUsername));
+    const username = identity.trim().toLocaleLowerCase("en-US");
+
+    if (!username) {
+      // Without an address there is no MEMBER# key to read or write. Surfacing
+      // it keeps a broken session from looking like an unregistered attendee.
+      console.error(
+        "Authenticated session has no resolvable email for user name",
+        claimedUsername,
+      );
+    }
+
     return { status: "ok", username, groups };
   } catch (error) {
     if (error instanceof JwtExpiredError) {

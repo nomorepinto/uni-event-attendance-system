@@ -290,6 +290,61 @@ export async function verifyAdminAccount(email: string): Promise<string> {
   }
 }
 
+const identityCache = new Map<string, { email: string; expiresAt: number }>();
+const IDENTITY_CACHE_MS = 10 * 60 * 1000;
+
+/**
+ * Resolves a Cognito user name to the account's email.
+ *
+ * This pool is configured with UsernameAttributes = ["email"], which makes
+ * Cognito store a generated UUID as the user name — that UUID, not the address,
+ * is what the tokens' `username` claim carries. Everything the app keys on
+ * (the MEMBER# item, an organization's assigned_email) uses the lower-cased
+ * email, so the claim has to be translated before it is trusted as an identity.
+ * Results are cached because the session guards run on every request.
+ */
+export async function emailForUsername(username: string): Promise<string> {
+  const key = username.trim();
+  if (!key) {
+    return "";
+  }
+
+  const cacheKey = key.toLocaleLowerCase("en-US");
+  const cached = identityCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.email;
+  }
+
+  const config = getCognitoConfig();
+
+  try {
+    const user = await getClient().send(
+      new AdminGetUserCommand({
+        UserPoolId: config.userPoolId,
+        Username: key,
+      }),
+    );
+    const email = (user.UserAttributes ?? []).find(
+      (attribute) => attribute.Name === "email",
+    )?.Value;
+
+    if (!email) {
+      return "";
+    }
+
+    const normalized = email.trim().toLocaleLowerCase("en-US");
+    identityCache.set(cacheKey, {
+      email: normalized,
+      expiresAt: Date.now() + IDENTITY_CACHE_MS,
+    });
+
+    return normalized;
+  } catch (error) {
+    console.error("Could not resolve the account email for this session:", error);
+    return "";
+  }
+}
+
 export async function refreshAccessToken(
   refreshToken: string,
 ): Promise<CognitoTokenSet> {

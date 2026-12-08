@@ -175,7 +175,7 @@ export function ConcertLanding() {
         <section className="grid items-center gap-8 pt-4 lg:grid-cols-[1.05fr_1fr]">
           <div className="flex flex-col items-start gap-5">
             <div className="flex flex-col gap-3">
-              <h2 className="candy-title text-5xl sm:text-6xl lg:text-7xl">
+              <h2 className="candy-title text-5xl sm:text-5xl lg:text-6xl mb-5              ">
                 {EVENT_TITLE}
               </h2>
               <p className="font-candy text-xl font-bold text-candy-berry sm:text-2xl dark:text-candy-pink">

@@ -618,7 +618,7 @@ export function AuthDialog({
             </Form>
           ) : null}
 
-          {step !== "login" ? (
+          {step !== "login" && step !== "register" ? (
             <DialogClose
               render={
                 <Button

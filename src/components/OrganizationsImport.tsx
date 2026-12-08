@@ -262,7 +262,7 @@ export function OrganizationsImport() {
 
   return (
     <ToastProvider position="bottom-right">
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       <Card aria-busy={adding} className="relative">
         {adding ? <AsyncLoadingOverlay label="Adding organization..." /> : null}
         <CardHeader>
