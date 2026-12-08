@@ -41,6 +41,50 @@ async function persistCheckIn(
   }
 }
 
+// getUserMedia (used by html5-qrcode) is only exposed in a secure context:
+// https:// or http://localhost. A phone reaching the dev server over a LAN IP
+// on plain http:// is NOT secure, so the camera silently fails. Detect that up
+// front and report the real cause instead of a generic "access denied".
+function cameraAvailabilityMessage(): string | null {
+  if (typeof window === "undefined") return null;
+
+  const hasMediaDevices =
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices &&
+    typeof navigator.mediaDevices.getUserMedia === "function";
+
+  if (!window.isSecureContext) {
+    return "Camera needs a secure connection. Open this page over https:// (run `npm run dev:https`) or via a tunnel — plain http on a phone browser is blocked.";
+  }
+
+  if (!hasMediaDevices) {
+    return "This browser does not expose camera access.";
+  }
+
+  return null;
+}
+
+function cameraErrorMessage(error: unknown): string {
+  const name =
+    typeof error === "object" && error !== null && "name" in error
+      ? (error as { name?: string }).name
+      : undefined;
+
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Camera permission was denied. Allow camera access for this site and try again.";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "No camera was found on this device.";
+    case "NotReadableError":
+    case "TrackStartError":
+      return "The camera is already in use by another app. Close it and try again.";
+    default:
+      return "Camera access denied or unavailable.";
+  }
+}
+
 export function QRScanner() {
   const [scannerActive, setScannerActive] = useState(false);
   const [scannerMode, setScannerMode] = useState<"camera" | "file">("camera");
@@ -237,6 +281,13 @@ export function QRScanner() {
       return;
     }
 
+    const unavailable = cameraAvailabilityMessage();
+    if (unavailable) {
+      setScanStatus("error");
+      setAlert("error", unavailable);
+      return;
+    }
+
     try {
       await stopCamera();
       await new Promise((r) => setTimeout(r, 100));
@@ -275,7 +326,7 @@ export function QRScanner() {
       setIsFrozen(false);
     } catch (err) {
       console.error("Camera access error:", err);
-      setAlert("error", "Camera access denied or unavailable.");
+      setAlert("error", cameraErrorMessage(err));
       setScannerActive(false);
     }
   };

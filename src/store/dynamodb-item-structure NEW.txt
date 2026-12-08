@@ -13,9 +13,10 @@ course: string           // form field: programYear
 department: string
 current_organization: uuid | "" // empty means no organization represented
 
-Registration creates the Member and Organization Member items in one
-transaction. ConditionExpression attribute_not_exists(PK) ensures that a
-student number can only be registered once.
+Registration writes only the Member item. ConditionExpression
+attribute_not_exists(PK) ensures that a student number can only be registered
+once. The member's organization is captured solely by current_organization;
+no separate organization-member link items are created.
 
 Example item:
 
@@ -84,17 +85,9 @@ normalized_org_name. Before enabling DynamoDB-backed organization selection,
 create that index and backfill these attributes on existing organization
 records.
 
---------------------------------------------------------------------------------
-5. Organization Members
---------------------------------------------------------------------------------
-PK: ORGANIZATION#(uuid)
-SK: MEMBER#(student_id)
-organization_id: uuid
-student_id: string
-
-The representation selector only accepts organizations for which this
-membership item exists. Updating current_organization and creating attendance
-both condition-check this relationship.
-
-Selecting "No organization" stores an empty current_organization and does not
-require an Organization Member item.
+Organization items exist only to populate the current_organization selector.
+A member is linked to an organization solely through the Member item's
+current_organization value; there is no organization-member link item and no
+membership check. A member whose current_organization is org A may check in to
+any organization's event, and the check-in row records the member's own
+current_organization in member_organization.

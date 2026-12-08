@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AsyncLoadingOverlay } from "@/components/AsyncLoadingOverlay";
 import { QrCodePreview } from "@/components/QrCodePreview";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Card,
   CardDescription,
@@ -26,7 +32,7 @@ import { Fieldset } from "@/components/ui/fieldset";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { selectTriggerVariants } from "@/components/ui/select";
-import { ChevronsUpDownIcon } from "lucide-react";
+import { ChevronsUpDownIcon, TriangleAlertIcon } from "lucide-react";
 import { ToastProvider, toastManager } from "@/components/ui/toast";
 import { useQrCode } from "@/hooks/use-qr-code";
 import { departmentCampuses } from "@/lib/departments";
@@ -154,6 +160,7 @@ function DepartmentSelect({
 
 export function StudentDetailsForm() {
   const [formKey, setFormKey] = useState(0);
+  const isGuest = useStudentFormStore((state) => state.isGuest);
   const submitting = useStudentFormStore((state) => state.submitting);
   const setSubmitting = useStudentFormStore((state) => state.setSubmitting);
   const [errorModal, setErrorModal] = useState<ErrorModal | null>(null);
@@ -170,10 +177,19 @@ export function StudentDetailsForm() {
   );
 
   async function handleFormSubmit(formValues: Record<string, unknown>) {
+    const guestChecked =
+      formValues.isGuest === true ||
+      useStudentFormStore.getState().isGuest;
     const studentName = String(formValues.studentName ?? "").trim();
-    const studentNumber = String(formValues.studentNumber ?? "").trim();
-    const programYear = String(formValues.programYear ?? "").trim();
-    const department = String(formValues.department ?? "").trim();
+    const studentNumber = guestChecked
+      ? ""
+      : String(formValues.studentNumber ?? "").trim();
+    const programYear = guestChecked
+      ? ""
+      : String(formValues.programYear ?? "").trim();
+    const department = guestChecked
+      ? ""
+      : String(formValues.department ?? "").trim();
 
     useStudentFormStore.getState().setFormData({
       studentName,
@@ -183,7 +199,11 @@ export function StudentDetailsForm() {
     });
     const formState = useStudentFormStore.getState();
 
-    if (!studentName || !studentNumber || !programYear || !department) {
+    const requiredFieldsAreEmpty = guestChecked
+      ? !studentName
+      : !studentName || !studentNumber || !programYear || !department;
+
+    if (requiredFieldsAreEmpty) {
       toastManager.add({
         type: "error",
         title: "Required fields are empty",
@@ -197,6 +217,19 @@ export function StudentDetailsForm() {
         type: "error",
         title: "Select an organization option",
         description: "Choose one organization or select No organization.",
+      });
+      return;
+    }
+
+    if (
+      guestChecked &&
+      formState.organizationSelection === NO_ORGANIZATION_VALUE
+    ) {
+      toastManager.add({
+        type: "error",
+        title: "Guests must select an organization",
+        description:
+          "Without a student number, the organization is the only link for attendance — choose a real organization.",
       });
       return;
     }
@@ -217,6 +250,7 @@ export function StudentDetailsForm() {
             formState.organizationSelection === NO_ORGANIZATION_VALUE
               ? null
               : formState.organizationSelection,
+          is_guest: guestChecked,
         }),
       });
 
@@ -236,16 +270,37 @@ export function StudentDetailsForm() {
       }
 
       if (response.ok) {
+        // For guests the server assigns a crypto UUID; QR generation must use
+        // that id, since it is what the QR code has to imprint.
+        const issuedStudentId =
+          typeof data === "object" &&
+          data !== null &&
+          "student_id" in data &&
+          typeof data.student_id === "string" &&
+          data.student_id
+            ? data.student_id
+            : memberItem.student_id;
         setQrMemberContext({
-          studentId: memberItem.student_id,
+          studentId: issuedStudentId,
           organization: organizationFromResponse(data),
         });
-        await generate(memberItem.student_id);
+        await generate(issuedStudentId);
         toastManager.add({
           type: "success",
-          title: "Student registered",
-          description: `${memberItem.full_name} · ${memberItem.student_id} · ${memberItem.course} · ${memberItem.department}`,
+          title: guestChecked ? "Guest registered" : "Student registered",
+          description: guestChecked
+            ? `${memberItem.full_name} · ${issuedStudentId}`
+            : `${memberItem.full_name} · ${memberItem.student_id} · ${memberItem.course} · ${memberItem.department}`,
         });
+        if (guestChecked) {
+          toastManager.add({
+            type: "warning",
+            title: "Screenshot the QR code now",
+            description:
+              "Guest QR codes cannot be retrieved later. If it is lost, your attendance cannot be counted.",
+            timeout: 0,
+          });
+        }
         setTimeout(() => {
           qrRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }, 100);
@@ -320,6 +375,7 @@ export function StudentDetailsForm() {
               <FieldLabel>Student Number</FieldLabel>
               <Input
                 autoComplete="off"
+                disabled={isGuest}
                 inputMode="numeric"
                 maxLength={MAX_STUDENT_NUMBER_LENGTH}
                 name="studentNumber"
@@ -339,6 +395,7 @@ export function StudentDetailsForm() {
               <FieldLabel>Program - Year</FieldLabel>
               <Input
                 autoComplete="off"
+                disabled={isGuest}
                 name="programYear"
                 onChange={(event) => {
                   useStudentFormStore.getState().setFormData({
@@ -354,8 +411,53 @@ export function StudentDetailsForm() {
 
             <Field className="w-full" name="department">
               <FieldLabel>Department</FieldLabel>
-              <DepartmentSelect defaultValue="" disabled={submitting} />
+              <DepartmentSelect
+                defaultValue=""
+                disabled={submitting || isGuest}
+              />
               <FieldError>Please select a department.</FieldError>
+            </Field>
+
+            <Field className="w-full" name="isGuest">
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    name="isGuest"
+                    onCheckedChange={(checked) => {
+                      useStudentFormStore.getState().setFormData({
+                        isGuest: checked === true,
+                      });
+                    }}
+                  />
+                  I&apos;m a guest
+                </label>
+                <p className="text-xs text-destructive">
+                  Only check this if you are NOT a Mapúa student — checking it
+                  means your attendance is registered as a guest, without a
+                  student number, program or department.
+                </p>
+                {isGuest ? (
+                  <Alert variant="warning">
+                    <TriangleAlertIcon />
+                    <AlertTitle>Guests are not Mapúan students</AlertTitle>
+                    <AlertDescription>
+                      This option is for non-Mapúa attendees only. Mapúa
+                      students must uncheck this and enter their student
+                      number.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+                {isGuest ? (
+                  <Alert variant="warning">
+                    <TriangleAlertIcon />
+                    <AlertTitle>Guest QR codes cannot be retrieved</AlertTitle>
+                    <AlertDescription>
+                      Screenshot the QR code immediately after it is generated
+                      — if it is lost, your attendance cannot be counted.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+              </div>
             </Field>
           </CardPanel>
           <CardFooter className="justify-end gap-2">
@@ -372,6 +474,7 @@ export function StudentDetailsForm() {
           <QrCodePreview
             key={qrMemberContext.studentId}
             dataUrl={dataUrl}
+            isGuest={isGuest}
             organization={qrMemberContext.organization}
             ref={qrRef}
             studentId={qrMemberContext.studentId}

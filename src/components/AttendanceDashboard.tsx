@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { useAttendanceStore, AttendanceRecord } from "@/store/useAttendanceStore";
+import { useEffect, useMemo, useState } from "react";
+import {
+  parseAttendanceRecord,
+  useAttendanceStore,
+  AttendanceRecord,
+} from "@/store/useAttendanceStore";
 import { useEventsStore } from "@/store/useEventsStore";
+import { useOrganizationsStore } from "@/store/useOrganizationsStore";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +29,7 @@ import {
   AlertDialogFooter,
   AlertDialogClose,
 } from "@/components/ui/alert-dialog";
-import { Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import {
   apiErrorMessage,
   readResponseJson,
@@ -39,11 +44,29 @@ export function AttendanceDashboard() {
     (state) => state.removeAttendanceRecord,
   );
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
+  const organizations = useOrganizationsStore((state) => state.organizations);
+  const loadOrganizations = useOrganizationsStore(
+    (state) => state.loadOrganizations,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [isClearAllOpen, setIsClearAllOpen] = useState(false);
   const [recordToDelete, setRecordToDelete] = useState<AttendanceRecord | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // EventSelector already loads these on the scanner page; this is a
+    // no-op when loaded and deduped inside the store otherwise.
+    void loadOrganizations();
+  }, [loadOrganizations]);
+
+  const organizationLabels = useMemo(
+    () =>
+      new Map(organizations.map((org) => [org.value, org.label])),
+    [organizations],
+  );
 
   const totalScansCount = attendanceHistory.length;
 
@@ -57,14 +80,78 @@ export function AttendanceDashboard() {
     const id = item.member.student_id.toLowerCase();
     const course = item.member.course.toLowerCase();
     const department = item.member.department.toLowerCase();
+    const organization = organizationLabels.get(
+      item.member_organization,
+    )?.toLowerCase();
 
     return (
       name.includes(query) ||
       id.includes(query) ||
       course.includes(query) ||
-      department.includes(query)
+      department.includes(query) ||
+      organization?.includes(query) === true
     );
   });
+
+  const handleRefresh = async () => {
+    if (!selectedEventPK) {
+      return;
+    }
+
+    const { replaceAttendanceForEvent, setAlert } = useAttendanceStore.getState();
+    const eventId = selectedEventPK.replace(/^EVENT#/, "");
+    setIsRefreshing(true);
+    setRefreshError(null);
+
+    try {
+      const response = await fetch(
+        `/api/events/${encodeURIComponent(eventId)}/checkins?format=json`,
+        { cache: "no-store" },
+      );
+      const data = await readResponseJson(response);
+      if (!response.ok) {
+        throw new Error(
+          apiErrorMessage(data, "Failed to refresh attendance."),
+        );
+      }
+
+      const checkIns =
+        typeof data === "object" &&
+        data !== null &&
+        Array.isArray((data as { checkIns?: unknown }).checkIns)
+          ? (data as { checkIns: unknown[] }).checkIns
+          : null;
+      if (!checkIns) {
+        throw new Error("Failed to refresh attendance.");
+      }
+
+      const records = checkIns
+        .map((item) => parseAttendanceRecord(selectedEventPK, item))
+        .filter((record): record is AttendanceRecord => record !== null)
+        .sort((left, right) => right.timestamp - left.timestamp);
+
+      // Reconciles with any pending local scans not yet returned by the
+      // server and clears attendanceLoading.
+      replaceAttendanceForEvent(selectedEventPK, records);
+    } catch (error) {
+      console.error("Failed to refresh attendance:", error);
+      setRefreshError(
+        requestErrorMessage(
+          error,
+          "Failed to refresh attendance. Please try again.",
+        ),
+      );
+      setAlert(
+        "error",
+        requestErrorMessage(
+          error,
+          "Failed to refresh attendance. Please try again.",
+        ),
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const handleExportCsv = async () => {
     if (!selectedEventPK) {
@@ -193,6 +280,17 @@ export function AttendanceDashboard() {
           <div className="flex items-center gap-2">
             <Button
               disabled={!selectedEventPK || attendanceLoading}
+              loading={isRefreshing}
+              onClick={handleRefresh}
+              size="sm"
+              variant="outline"
+            >
+              <RefreshCw data-slot="icon" />
+              Refresh
+            </Button>
+
+            <Button
+              disabled={!selectedEventPK || attendanceLoading}
               loading={isExporting}
               onClick={handleExportCsv}
               size="sm"
@@ -215,6 +313,9 @@ export function AttendanceDashboard() {
         </div>
         {exportError ? (
           <p className="text-xs text-destructive">{exportError}</p>
+        ) : null}
+        {refreshError ? (
+          <p className="text-xs text-destructive">{refreshError}</p>
         ) : null}
       </CardHeader>
 
@@ -286,6 +387,7 @@ export function AttendanceDashboard() {
                 <TableHead>Name</TableHead>
                 <TableHead>Student ID</TableHead>
                 <TableHead>Program</TableHead>
+                <TableHead>Organization</TableHead>
                 <TableHead className="text-right">Entered</TableHead>
                 <TableHead className="text-right">Left</TableHead>
                 <TableHead className="w-10 text-center">Action</TableHead>
@@ -301,6 +403,7 @@ export function AttendanceDashboard() {
                     <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                    <TableCell><Skeleton className="h-4 w-24" /></TableCell>
                     <TableCell><Skeleton className="ml-auto h-4 w-14" /></TableCell>
                     <TableCell><Skeleton className="ml-auto h-4 w-14" /></TableCell>
                     <TableCell><Skeleton className="mx-auto size-6" /></TableCell>
@@ -308,7 +411,7 @@ export function AttendanceDashboard() {
                 ))
               ) : filteredRecords.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
                     {emptyMessage}
                   </TableCell>
                 </TableRow>
@@ -317,6 +420,8 @@ export function AttendanceDashboard() {
                   const name = item.member.full_name || "—";
                   const id = item.member.student_id || "—";
                   const course = item.member.course || "—";
+                  const organization =
+                    organizationLabels.get(item.member_organization) || "—";
 
                   return (
                     <TableRow key={item.id} className="group">
@@ -326,6 +431,7 @@ export function AttendanceDashboard() {
                       <TableCell className="font-medium text-foreground">{name}</TableCell>
                       <TableCell className="font-mono text-xs text-muted-foreground">{id}</TableCell>
                       <TableCell className="text-muted-foreground">{course}</TableCell>
+                      <TableCell className="text-muted-foreground">{organization}</TableCell>
                       <TableCell className="text-right text-muted-foreground font-mono text-xs">
                         {item.scannedAt}
                       </TableCell>

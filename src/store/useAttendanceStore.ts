@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import { formatAttendanceClockTime } from "@/lib/scan-time";
 import { memberItemKey, studentIdFromMemberKey } from "@/store/dynamodb-keys";
 import { type Member } from "@/store/member-item";
@@ -150,7 +151,9 @@ export function parseAttendanceRecord(
   };
 }
 
-export const useAttendanceStore = create<AttendanceState>((set, get) => ({
+export const useAttendanceStore = create<AttendanceState>()(
+  persist(
+    (set, get) => ({
   currentMember: null,
   attendanceHistory: [],
   attendanceLoading: false,
@@ -266,4 +269,13 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       currentMember: null,
       alertMessage: null,
     }),
-}));
+    }),
+    {
+      name: "arcus-attendance-v1",
+      // Persist only the scan timestamp toggle so it survives a browser
+      // refresh; the fetched history, current member, and transient
+      // loading/alert state are intentionally left out.
+      partialize: (state) => ({ scanTimestampMode: state.scanTimestampMode }),
+    },
+  ),
+);

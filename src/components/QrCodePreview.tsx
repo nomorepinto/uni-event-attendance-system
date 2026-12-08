@@ -2,52 +2,30 @@
 
 import Image from "next/image";
 import { useEffect, useState, type Ref } from "react";
-import { PlusIcon } from "lucide-react";
 import { AsyncLoadingOverlay } from "@/components/AsyncLoadingOverlay";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxChip,
-  ComboboxChips,
-  ComboboxChipsInput,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxPopup,
-  ComboboxValue,
-} from "@/components/ui/combobox";
-import {
-  Dialog,
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
   FieldLabel,
 } from "@/components/ui/field";
-import { Form } from "@/components/ui/form";
 import {
   Select,
   SelectGroup,
   SelectItem,
   SelectPopup,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  ADD_ORGANIZATIONS_VALUE,
-  addOrganizationsOption,
   NO_ORGANIZATION_VALUE,
   noOrganizationOption,
-  parseOrganizationOptions,
   type OrganizationOption,
 } from "@/lib/organizations";
 import {
@@ -61,8 +39,8 @@ type QrCodePreviewProps = {
   dataUrl: string;
   studentId: string;
   organization?: OrganizationOption | null;
-  organizations?: OrganizationOption[];
-  allowAddOrganizations?: boolean;
+  editable?: boolean;
+  isGuest?: boolean;
   ref?: Ref<HTMLDivElement>;
 };
 
@@ -70,14 +48,15 @@ export function QrCodePreview({
   dataUrl,
   studentId,
   organization = null,
-  organizations,
-  allowAddOrganizations = false,
+  editable = false,
+  isGuest = false,
   ref,
 }: QrCodePreviewProps) {
-  if (!organizations) {
+  if (!editable) {
     return (
       <StaticQrCodePreview
         dataUrl={dataUrl}
+        isGuest={isGuest}
         organization={organization}
         ref={ref}
         studentId={studentId}
@@ -87,10 +66,8 @@ export function QrCodePreview({
 
   return (
     <OrganizationQrCodePreview
-      allowAddOrganizations={allowAddOrganizations}
       currentOrganization={organization?.value ?? ""}
       dataUrl={dataUrl}
-      organizations={organizations}
       ref={ref}
       studentId={studentId}
     />
@@ -101,11 +78,13 @@ function StaticQrCodePreview({
   dataUrl,
   studentId,
   organization,
+  isGuest,
   ref,
 }: {
   dataUrl: string;
   studentId: string;
   organization: OrganizationOption | null;
+  isGuest: boolean;
   ref?: Ref<HTMLDivElement>;
 }) {
   return (
@@ -131,6 +110,15 @@ function StaticQrCodePreview({
         Right-click (or long press) and save this QR code image. You will need
         it to scan in at events.
       </p>
+      {isGuest ? (
+        <Alert variant="warning">
+          <AlertTitle>Screenshot this QR code now</AlertTitle>
+          <AlertDescription>
+            Lost guest codes cannot be reissued or retrieved, and attendance
+            will not be counted.
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }
@@ -143,28 +131,18 @@ function representedOrganizationValue(organizationId: string): string {
 function OrganizationQrCodePreview({
   dataUrl,
   studentId,
-  organizations,
   currentOrganization,
-  allowAddOrganizations,
   ref,
 }: {
   dataUrl: string;
   studentId: string;
-  organizations: OrganizationOption[];
   currentOrganization: string;
-  allowAddOrganizations: boolean;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const [memberOrganizations, setMemberOrganizations] = useState(organizations);
   const [selectedOrganization, setSelectedOrganization] = useState(() =>
     representedOrganizationValue(currentOrganization),
   );
   const [saving, setSaving] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
-  const [organizationsToAdd, setOrganizationsToAdd] = useState<
-    OrganizationOption[]
-  >([]);
   const [error, setError] = useState<string | null>(null);
   const registryOrganizations = useOrganizationsStore(
     (state) => state.organizations,
@@ -178,16 +156,9 @@ function OrganizationQrCodePreview({
   const loadOrganizations = useOrganizationsStore(
     (state) => state.loadOrganizations,
   );
-  const memberOrganizationIds = new Set(
-    memberOrganizations.map((item) => item.value),
-  );
-  const addableOrganizations = registryOrganizations.filter(
-    (item) => !memberOrganizationIds.has(item.value),
-  );
   const availableOrganizations = [
     noOrganizationOption,
     ...registryOrganizations,
-    ...(allowAddOrganizations ? [addOrganizationsOption] : []),
   ];
   const selectedItem =
     availableOrganizations.find(
@@ -200,12 +171,6 @@ function OrganizationQrCodePreview({
 
   async function handleOrganizationChange(value: string | null) {
     if (!value || value === selectedOrganization) {
-      return;
-    }
-
-    if (value === ADD_ORGANIZATIONS_VALUE) {
-      setOrganizationsToAdd([]);
-      setAddOpen(true);
       return;
     }
 
@@ -233,18 +198,6 @@ function OrganizationQrCodePreview({
       }
 
       setSelectedOrganization(value);
-      if (value !== NO_ORGANIZATION_VALUE) {
-        const selected = registryOrganizations.find(
-          (item) => item.value === value,
-        );
-        if (selected) {
-          setMemberOrganizations((current) =>
-            current.some((item) => item.value === selected.value)
-              ? current
-              : [...current, selected],
-          );
-        }
-      }
     } catch (updateError) {
       setError(
         requestErrorMessage(
@@ -254,47 +207,6 @@ function OrganizationQrCodePreview({
       );
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleAddOrganizations() {
-    if (organizationsToAdd.length === 0) {
-      setError("Select at least one organization to add.");
-      return;
-    }
-
-    setAdding(true);
-    setError(null);
-
-    try {
-      const response = await fetch("/api/member", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          student_id: studentId,
-          add_organization_ids: organizationsToAdd.map((item) => item.value),
-        }),
-      });
-      const data = await readResponseJson(response);
-
-      if (!response.ok) {
-        throw new Error(
-          apiErrorMessage(data, "Could not add the selected organizations."),
-        );
-      }
-
-      setMemberOrganizations(parseOrganizationOptions(data));
-      setOrganizationsToAdd([]);
-      setAddOpen(false);
-    } catch (addError) {
-      setError(
-        requestErrorMessage(
-          addError,
-          "Could not add the selected organizations. Please try again.",
-        ),
-      );
-    } finally {
-      setAdding(false);
     }
   }
 
@@ -341,19 +253,6 @@ function OrganizationQrCodePreview({
                   </SelectItem>
                 ))}
               </SelectGroup>
-              {allowAddOrganizations ? (
-                <>
-                  <SelectSeparator />
-                  <SelectGroup>
-                    <SelectItem value={addOrganizationsOption}>
-                      <span className="flex items-center gap-2">
-                        <PlusIcon />
-                        Add organizations
-                      </span>
-                    </SelectItem>
-                  </SelectGroup>
-                </>
-              ) : null}
             </SelectPopup>
           </Select>
         )}
@@ -371,7 +270,7 @@ function OrganizationQrCodePreview({
                 Retry
               </Button>
             </span>
-          ) : error && !addOpen ? (
+          ) : error ? (
             error
           ) : saving ? (
             "Updating organization..."
@@ -396,133 +295,6 @@ function OrganizationQrCodePreview({
         Right-click (or long press) and save this QR code image. You will need
         it to scan in at events.
       </p>
-
-      {allowAddOrganizations ? (
-        <Dialog
-          onOpenChange={(open) => {
-            if (adding) {
-              return;
-            }
-            setAddOpen(open);
-            if (!open) {
-              setOrganizationsToAdd([]);
-            }
-          }}
-          open={addOpen}
-        >
-          <DialogPopup showCloseButton={!adding}>
-            <DialogHeader>
-              <DialogTitle>Add organizations</DialogTitle>
-              <DialogDescription>
-                Choose organizations to add to this student number. They will
-                appear in the representing organization list.
-              </DialogDescription>
-            </DialogHeader>
-            <Form
-              className="contents"
-              onFormSubmit={() => {
-                void handleAddOrganizations();
-              }}
-            >
-              <DialogPanel className="relative">
-                {adding ? (
-                  <AsyncLoadingOverlay label="Adding organizations..." />
-                ) : null}
-                <Field className="w-full">
-                  <FieldLabel>Organizations</FieldLabel>
-                  {organizationsLoading ? (
-                    <Skeleton
-                      aria-label="Loading organizations"
-                      className="h-9 w-full"
-                      role="status"
-                    />
-                  ) : (
-                    <Combobox
-                      disabled={adding || Boolean(organizationsError)}
-                      isItemEqualToValue={(item, value) =>
-                        item.value === value.value
-                      }
-                      itemToStringValue={(item) => item.label}
-                      items={addableOrganizations}
-                      multiple
-                      onValueChange={setOrganizationsToAdd}
-                      value={organizationsToAdd}
-                    >
-                      <ComboboxChips>
-                        <ComboboxValue>
-                          {organizationsToAdd.map((item) => (
-                            <ComboboxChip key={item.value}>
-                              {item.label}
-                            </ComboboxChip>
-                          ))}
-                        </ComboboxValue>
-                        <ComboboxChipsInput placeholder="Add an organization" />
-                      </ComboboxChips>
-                      <ComboboxPopup>
-                        <ComboboxEmpty>
-                          {addableOrganizations.length === 0
-                            ? "Every organization is already on this list."
-                            : "No organizations found."}
-                        </ComboboxEmpty>
-                        <ComboboxList>
-                          {(item) => (
-                            <ComboboxItem key={item.value} value={item}>
-                              {item.label}
-                            </ComboboxItem>
-                          )}
-                        </ComboboxList>
-                      </ComboboxPopup>
-                    </Combobox>
-                  )}
-                  <FieldDescription>
-                    {organizationsError ? (
-                      <span
-                        className="flex flex-wrap items-center gap-2"
-                        role="alert"
-                      >
-                        <span>{organizationsError}</span>
-                        <Button
-                          disabled={organizationsLoading || adding}
-                          onClick={() => void loadOrganizations(true)}
-                          size="sm"
-                          type="button"
-                          variant="outline"
-                        >
-                          Retry
-                        </Button>
-                      </span>
-                    ) : error && addOpen ? (
-                      error
-                    ) : (
-                      "Only organizations that are not already listed can be added."
-                    )}
-                  </FieldDescription>
-                </Field>
-              </DialogPanel>
-              <DialogFooter>
-                <DialogClose
-                  render={
-                    <Button disabled={adding} type="button" variant="outline" />
-                  }
-                >
-                  Cancel
-                </DialogClose>
-                <Button
-                  disabled={
-                    adding ||
-                    organizationsLoading ||
-                    organizationsToAdd.length === 0
-                  }
-                  loading={adding}
-                  type="submit"
-                >
-                  Add organizations
-                </Button>
-              </DialogFooter>
-            </Form>
-          </DialogPopup>
-        </Dialog>
-      ) : null}
     </div>
   );
 }
