@@ -24,7 +24,7 @@ export default async function HomePage() {
         >
           {session.status === "authenticated" ? null : <LandingAuthActions />}
         </AppHeader>
-        <ConcertLanding />
+        <ConcertLanding authenticated={session.status === "authenticated"} />
         {session.status === "authenticated" ? null : <AuthDialogMount />}
       </PageShell>
     </div>

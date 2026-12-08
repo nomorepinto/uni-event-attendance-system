@@ -155,7 +155,11 @@ const faqs = [
   },
 ];
 
-export function ConcertLanding() {
+export function ConcertLanding({
+  authenticated = false,
+}: {
+  authenticated?: boolean;
+}) {
   return (
     <div className="relative isolate">
       {/* Candy-carnival backdrop: sky-to-snow gradient, sprinkles, bulbs, snowfall. */}
@@ -208,20 +212,32 @@ export function ConcertLanding() {
               </div>
             </dl>
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-              <Button
-                className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
-                onClick={() => openAuthDialog("register")}
-                size="xl"
-              >
-                Get your free ticket
-              </Button>
-              <Button
-                onClick={() => openAuthDialog("login")}
-                size="xl"
-                variant="outline"
-              >
-                I already have an account
-              </Button>
+              {authenticated ? (
+                <Button
+                  className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
+                  render={<a href="/dashboard" />}
+                  size="xl"
+                >
+                  View my QR ticket
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
+                    onClick={() => openAuthDialog("register")}
+                    size="xl"
+                  >
+                    Get your free ticket
+                  </Button>
+                  <Button
+                    onClick={() => openAuthDialog("login")}
+                    size="xl"
+                    variant="outline"
+                  >
+                    I already have an account
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -397,20 +413,32 @@ export function ConcertLanding() {
               Doors open 5:00 PM — arrive with the QR already on your screen.
             </p>
             <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-              <Button
-                className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
-                onClick={() => openAuthDialog("register")}
-                size="xl"
-              >
-                Register now
-              </Button>
-              <Button
-                onClick={() => openAuthDialog("login")}
-                size="xl"
-                variant="outline"
-              >
-                Log in
-              </Button>
+              {authenticated ? (
+                <Button
+                  className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
+                  render={<a href="/dashboard" />}
+                  size="xl"
+                >
+                  View my QR ticket
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    className="w-full border-candy-berry/30 bg-linear-to-r from-candy-red to-candy-pink text-candy-cream shadow-candy-red/30 shadow-md sm:w-auto"
+                    onClick={() => openAuthDialog("register")}
+                    size="xl"
+                  >
+                    Register now
+                  </Button>
+                  <Button
+                    onClick={() => openAuthDialog("login")}
+                    size="xl"
+                    variant="outline"
+                  >
+                    Log in
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </section>
