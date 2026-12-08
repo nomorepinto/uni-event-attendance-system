@@ -45,30 +45,6 @@ export async function AttendeeTicket({
         className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-[radial-gradient(50%_50%_at_50%_0%,rgba(16,185,129,0.15),transparent_70%),radial-gradient(50%_50%_at_50%_100%,rgba(245,158,11,0.12),transparent_70%)]"
       />
       <Card className="overflow-hidden py-0">
-        {/* ticket header band */}
-        <div className="bg-linear-to-r from-emerald-700 via-emerald-600 to-amber-500 px-6 py-5 text-white">
-          <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-emerald-100">
-            Admit One · Free
-          </p>
-          <h2 className="mt-1 text-xl font-bold leading-tight">{EVENT_TITLE}</h2>
-          <p className="mt-1 text-sm text-emerald-50/90">
-            {EVENT_DATE} · {EVENT_VENUE}
-          </p>
-        </div>
-
-        {/* perforated edge */}
-        <div className="relative">
-          <span
-            aria-hidden
-            className="absolute -left-3 -top-3 size-6 rounded-full bg-background"
-          />
-          <span
-            aria-hidden
-            className="absolute -right-3 -top-3 size-6 rounded-full bg-background"
-          />
-          <div className="border-b border-dashed border-border" />
-        </div>
-
         <CardPanel className="flex flex-col items-center gap-5 px-6 py-6">
           <div className="rounded-lg bg-white p-3 shadow-sm">
             {/* eslint-disable-next-line @next/next/no-img-element -- server-generated data URL */}

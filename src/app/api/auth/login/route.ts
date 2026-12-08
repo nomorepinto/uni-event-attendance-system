@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
     const role = resolveRole(verified.groups);
     const response = NextResponse.json({
       role,
-      redirect: role === "attendee" ? "/" : "/scanner",
+      redirect: role === "attendee" ? "/dashboard" : "/scan",
     });
     applyTokenCookies(response.cookies, tokens);
     return response;

@@ -22,10 +22,10 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/scanner",
-    "/scanner/:path*",
-    "/addevent",
-    "/addevent/:path*",
+    "/scan",
+    "/scan/:path*",
+    "/events",
+    "/events/:path*",
     "/organizations",
     "/organizations/:path*",
     "/api/member",

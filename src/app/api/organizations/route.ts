@@ -17,6 +17,7 @@ import {
   assignOrganizationAccount,
   listOrganizations,
   OrganizationImportError,
+  renameOrganization,
   upsertOrganizations,
 } from "@/lib/dynamodb/organizations";
 
@@ -49,8 +50,10 @@ export async function GET() {
 }
 
 /**
- * Super-admin only: assign (or clear) the Cognito account an organization is
- * locked to. The account must exist and belong to the admin group.
+ * Super-admin only: edit an organization's details. Accepts an optional `name`
+ * (renames in place; the UUID is immutable) and an optional `assigned_email`
+ * (links/clears the Cognito admin account the organization is locked to). The
+ * account must exist and belong to the admin group.
  */
 export async function PATCH(request: NextRequest) {
   const forbidden = await requireSuperAdminApi();
@@ -73,6 +76,8 @@ export async function PATCH(request: NextRequest) {
     typeof record.organization_id === "string"
       ? record.organization_id.trim()
       : "";
+  const organizationName =
+    typeof record.name === "string" ? record.name.trim() : undefined;
   const assignedEmail =
     typeof record.assigned_email === "string"
       ? record.assigned_email.trim().toLocaleLowerCase("en-US")
@@ -85,6 +90,21 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
+  if (organizationName !== undefined) {
+    if (!organizationName) {
+      return NextResponse.json(
+        { error: "Organization name is required" },
+        { status: 400 },
+      );
+    }
+    if (organizationName.length > 200) {
+      return NextResponse.json(
+        { error: "Organization name must be 200 characters or fewer" },
+        { status: 400 },
+      );
+    }
+  }
+
   if (!process.env.DYNAMODB_TABLE_NAME) {
     return NextResponse.json(
       { error: "Server configuration error: missing table configuration" },
@@ -93,6 +113,24 @@ export async function PATCH(request: NextRequest) {
   }
 
   try {
+    if (organizationName !== undefined) {
+      const rename = await renameOrganization(organizationId, organizationName);
+      if (rename.status === "not-found") {
+        return NextResponse.json(
+          { error: "Organization is not in the registry" },
+          { status: 404 },
+        );
+      }
+      if (rename.status === "conflict") {
+        return NextResponse.json(
+          {
+            error: `Another organization is already named "${rename.conflictLabel}".`,
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     if (assignedEmail) {
       await verifyAdminAccount(assignedEmail);
     }
@@ -110,11 +148,19 @@ export async function PATCH(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, assigned_email: assignedEmail },
+      {
+        success: true,
+        ...(organizationName !== undefined ? { name: organizationName } : {}),
+        assigned_email: assignedEmail,
+      },
       { status: 200 },
     );
   } catch (error) {
-    console.error("Error assigning organization account:", error);
+    if (error instanceof OrganizationImportError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    console.error("Error updating organization:", error);
     const code = error instanceof CognitoError ? error.code : "Generic";
     return NextResponse.json(
       { error: cognitoErrorMessage(code), code },

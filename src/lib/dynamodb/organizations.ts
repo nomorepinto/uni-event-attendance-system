@@ -300,6 +300,60 @@ export async function getOrganizationForAccount(
 }
 
 /**
+ * Renames an existing organization in place. The UUID (and therefore every
+ * event/membership reference) is untouched; only the name fields and the
+ * alphabetized GSI4 sort key change. The UUID can never be reassigned, so the
+ * identity is stable across a rename.
+ */
+export async function renameOrganization(
+  organizationId: string,
+  name: string,
+): Promise<
+  | { status: "updated" }
+  | { status: "not-found" }
+  | { status: "conflict"; conflictLabel: string }
+> {
+  const normalizedName = normalizeOrganizationName(name);
+  const records = await listOrganizationRecords();
+  const target = records.find(
+    (record) => record.value === organizationId,
+  );
+  if (!target) {
+    return { status: "not-found" };
+  }
+
+  if (target.normalizedName === normalizedName) {
+    return { status: "updated" };
+  }
+
+  const conflict = records.find(
+    (record) =>
+      record.value !== organizationId &&
+      record.normalizedName === normalizedName,
+  );
+  if (conflict) {
+    return { status: "conflict", conflictLabel: conflict.label };
+  }
+
+  const key = organizationItemKey(organizationId);
+  await dynamodb.send(
+    new UpdateCommand({
+      TableName: tableName(),
+      Key: { PK: key, SK: key },
+      UpdateExpression:
+        "SET org_name = :name, normalized_org_name = :normalizedName, GSI4SK = :gsi4sk",
+      ExpressionAttributeValues: {
+        ":name": name.trim(),
+        ":normalizedName": normalizedName,
+        ":gsi4sk": `${normalizedName}#${organizationId}`,
+      },
+      ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
+    }),
+  );
+  return { status: "updated" };
+}
+
+/**
  * Assigns (or clears, when email is empty) the Cognito account that an
  * organization is locked to. An account can only ever back one organization,
  * so any previous holder of the email is cleared first.

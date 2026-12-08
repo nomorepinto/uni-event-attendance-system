@@ -2,8 +2,8 @@ import { AppHeader, PageShell } from "@/components/AppHeader";
 import { ScannerWorkspace } from "@/components/ScannerWorkspace";
 import { getAdminContext } from "@/lib/auth/session";
 
-export default async function ScannerPage() {
-  const context = await getAdminContext("/scanner");
+export default async function ScanPage() {
+  const context = await getAdminContext("/scan");
 
   return (
     <PageShell>

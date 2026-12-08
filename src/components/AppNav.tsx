@@ -9,14 +9,14 @@ import {
 import type { UserRole } from "@/lib/auth/session";
 
 const navItemsByRole: Record<UserRole, readonly { href: string; label: string }[]> = {
-  attendee: [{ href: "/", label: "My QR" }],
+  attendee: [{ href: "/dashboard", label: "My QR" }],
   organization: [
-    { href: "/scanner", label: "Scanner" },
-    { href: "/addevent", label: "Add Event" },
+    { href: "/scan", label: "Scanner" },
+    { href: "/events", label: "Add Event" },
   ],
   "super-admin": [
-    { href: "/scanner", label: "Scanner" },
-    { href: "/addevent", label: "Add Event" },
+    { href: "/scan", label: "Scanner" },
+    { href: "/events", label: "Add Event" },
     { href: "/organizations", label: "Organizations" },
   ],
 };
@@ -50,8 +50,8 @@ function SegmentedPageNav({
           className={navItemClassName}
           href={item.href}
           key={item.href}
-          onFocus={item.href === "/scanner" ? preloadScanner : undefined}
-          onMouseEnter={item.href === "/scanner" ? preloadScanner : undefined}
+          onFocus={item.href === "/scan" ? preloadScanner : undefined}
+          onMouseEnter={item.href === "/scan" ? preloadScanner : undefined}
         >
           {item.label}
         </a>

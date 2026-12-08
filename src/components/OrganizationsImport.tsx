@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
+import { CircleCheckIcon, CircleAlertIcon, ChevronRightIcon } from "lucide-react";
 import { AsyncLoadingOverlay } from "@/components/AsyncLoadingOverlay";
 import {
   Alert,
@@ -77,11 +77,12 @@ export function OrganizationsImport() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [assignTarget, setAssignTarget] = useState<OrganizationOption | null>(
+  const [editTarget, setEditTarget] = useState<OrganizationOption | null>(
     null,
   );
-  const [assignEmail, setAssignEmail] = useState("");
-  const [assignSaving, setAssignSaving] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
   const organizations = useOrganizationsStore((state) => state.organizations);
   const organizationsError = useOrganizationsStore(
     (state) => state.organizationsError,
@@ -92,13 +93,14 @@ export function OrganizationsImport() {
   const loadOrganizations = useOrganizationsStore(
     (state) => state.loadOrganizations,
   );
-  const updateOrganizationAssignment = useOrganizationsStore(
-    (state) => state.updateOrganizationAssignment,
+  const patchOrganization = useOrganizationsStore(
+    (state) => state.patchOrganization,
   );
 
-  function openAssign(organization: OrganizationOption) {
-    setAssignTarget(organization);
-    setAssignEmail(organization.assignedEmail ?? "");
+  function openEdit(organization: OrganizationOption) {
+    setEditTarget(organization);
+    setEditName(organization.label);
+    setEditEmail(organization.assignedEmail ?? "");
   }
 
   useEffect(() => {
@@ -203,19 +205,32 @@ export function OrganizationsImport() {
     }
   }
 
-  async function submitAssignment(rawEmail: string) {
-    if (!assignTarget) {
+  async function submitEdit(rawName: string, rawEmail: string) {
+    if (!editTarget) {
       return;
     }
 
-    const organizationId = assignTarget.value;
-    const organizationLabel = assignTarget.label;
-    const previousEmail = assignTarget.assignedEmail ?? null;
+    const organizationId = editTarget.value;
+    const name = rawName.trim();
     const nextEmail = rawEmail.trim().toLocaleLowerCase("en-US");
+    const previousLabel = editTarget.label;
+    const previousEmail = editTarget.assignedEmail ?? null;
 
-    setAssignSaving(true);
+    if (!name) {
+      toastManager.add({
+        type: "error",
+        title: "Organization name is required",
+        description: "Enter a name before saving.",
+      });
+      return;
+    }
+
+    setEditSaving(true);
     // Optimistic: reflect the change immediately, roll back on failure.
-    updateOrganizationAssignment(organizationId, nextEmail || null);
+    patchOrganization(organizationId, {
+      label: name,
+      assignedEmail: nextEmail || null,
+    });
 
     try {
       const response = await fetch("/api/organizations", {
@@ -223,16 +238,20 @@ export function OrganizationsImport() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           organization_id: organizationId,
+          name,
           assigned_email: nextEmail,
         }),
       });
       const data = await readResponseJson(response);
 
       if (!response.ok) {
-        updateOrganizationAssignment(organizationId, previousEmail);
+        patchOrganization(organizationId, {
+          label: previousLabel,
+          assignedEmail: previousEmail,
+        });
         toastManager.add({
           type: "error",
-          title: nextEmail ? "Could not assign account" : "Could not clear assignment",
+          title: "Could not save organization",
           description: apiErrorMessage(data, "Please try again."),
         });
         return;
@@ -240,23 +259,26 @@ export function OrganizationsImport() {
 
       toastManager.add({
         type: "success",
-        title: nextEmail ? "Account assigned" : "Assignment cleared",
-        description: organizationLabel,
+        title: "Organization updated",
+        description: name,
       });
-      setAssignTarget(null);
+      setEditTarget(null);
       await loadOrganizations(true);
     } catch (error) {
-      updateOrganizationAssignment(organizationId, previousEmail);
+      patchOrganization(organizationId, {
+        label: previousLabel,
+        assignedEmail: previousEmail,
+      });
       toastManager.add({
         type: "error",
-        title: "Could not update assignment",
+        title: "Could not save organization",
         description: requestErrorMessage(
           error,
           "Could not reach the server. Please try again.",
         ),
       });
     } finally {
-      setAssignSaving(false);
+      setEditSaving(false);
     }
   }
 
@@ -429,33 +451,20 @@ export function OrganizationsImport() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Assigned account</TableHead>
-                  <TableHead className="text-right">Access</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {organizations.map((organization) => (
-                  <TableRow key={organization.value}>
-                    <TableCell className="font-medium">
-                      {organization.label}
-                    </TableCell>
-                    <TableCell>
-                      {organization.assignedEmail ? (
-                        <span className="break-all text-sm">
-                          {organization.assignedEmail}
-                        </span>
-                      ) : (
-                        <Badge variant="outline">Unassigned</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
+                  <TableRow key={organization.value} className="p-0">
+                    <TableCell className="p-0">
                       <Button
-                        onClick={() => openAssign(organization)}
-                        size="sm"
+                        className="h-auto w-full justify-between rounded-none px-2.5 py-3 text-left font-medium"
+                        onClick={() => openEdit(organization)}
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                       >
-                        {organization.assignedEmail ? "Change" : "Assign"}
+                        <span className="truncate">{organization.label}</span>
+                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -464,7 +473,7 @@ export function OrganizationsImport() {
                   <TableRow>
                     <TableCell
                       className="py-8 text-center text-muted-foreground"
-                      colSpan={3}
+                      colSpan={1}
                     >
                       No organizations found.
                     </TableCell>
@@ -475,12 +484,6 @@ export function OrganizationsImport() {
                       <TableRow key={row}>
                         <TableCell>
                           <Skeleton className="h-4 w-2/3" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-4 w-32" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="ml-auto h-8 w-20" />
                         </TableCell>
                       </TableRow>
                     ))
@@ -530,44 +533,66 @@ export function OrganizationsImport() {
 
       <Dialog
         onOpenChange={(open) => {
-          if (!open && !assignSaving) {
-            setAssignTarget(null);
+          if (!open && !editSaving) {
+            setEditTarget(null);
           }
         }}
-        open={assignTarget !== null}
+        open={editTarget !== null}
       >
         <DialogPopup>
           <DialogHeader>
-            <DialogTitle>Assign organization account</DialogTitle>
+            <DialogTitle>Edit organization</DialogTitle>
             <DialogDescription>
-              Link this organization to a Cognito admin account. That account
-              logs in and is locked to{" "}
-              {assignTarget?.label ?? "this organization"} for scanning and
-              event creation.
+              View and update this organization&apos;s details. Changes are
+              saved to the registry.
             </DialogDescription>
           </DialogHeader>
-          <DialogPanel>
+          <DialogPanel className="flex flex-col gap-4">
             <Field className="w-full">
-              <FieldLabel>Cognito account email</FieldLabel>
+              <FieldLabel>Organization name</FieldLabel>
               <Input
-                autoComplete="off"
-                disabled={assignSaving}
-                onChange={(event) => setAssignEmail(event.target.value)}
-                placeholder="org.admin@mmdc.mcl.edu.ph"
-                type="email"
-                value={assignEmail}
+                autoComplete="organization"
+                disabled={editSaving}
+                maxLength={200}
+                onChange={(event) => setEditName(event.target.value)}
+                placeholder="Example: AWS Student Builder Group — Arcus"
+                type="text"
+                value={editName}
+              />
+            </Field>
+            <Field className="w-full">
+              <FieldLabel>Organization UUID</FieldLabel>
+              <Input
+                readOnly
+                value={editTarget?.value ?? ""}
+                className="font-mono text-muted-foreground"
               />
               <FieldDescription>
-                The account must already exist and belong to the admin group.
-                Leave empty to unassign.
+                The unique ID is permanent and cannot be changed.
+              </FieldDescription>
+            </Field>
+            <Field className="w-full">
+              <FieldLabel>Assigned account</FieldLabel>
+              <Input
+                autoComplete="off"
+                disabled={editSaving}
+                onChange={(event) => setEditEmail(event.target.value)}
+                placeholder="org.admin@mmdc.mcl.edu.ph"
+                type="email"
+                value={editEmail}
+              />
+              <FieldDescription>
+                The Cognito admin account this organization is locked to for
+                scanning and event creation. It must already exist and belong
+                to the admin group. Leave empty to unassign.
               </FieldDescription>
             </Field>
           </DialogPanel>
           <DialogFooter>
-            {assignTarget?.assignedEmail ? (
+            {editTarget?.assignedEmail ? (
               <Button
-                disabled={assignSaving}
-                onClick={() => void submitAssignment("")}
+                disabled={editSaving}
+                onClick={() => void submitEdit(editName, "")}
                 type="button"
                 variant="ghost"
               >
@@ -576,15 +601,15 @@ export function OrganizationsImport() {
             ) : null}
             <DialogClose
               render={
-                <Button disabled={assignSaving} type="button" variant="outline" />
+                <Button disabled={editSaving} type="button" variant="outline" />
               }
             >
               Cancel
             </DialogClose>
             <Button
-              disabled={assignSaving}
-              loading={assignSaving}
-              onClick={() => void submitAssignment(assignEmail)}
+              disabled={editSaving}
+              loading={editSaving}
+              onClick={() => void submitEdit(editName, editEmail)}
               type="button"
             >
               Save
