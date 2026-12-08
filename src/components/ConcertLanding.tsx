@@ -242,7 +242,7 @@ export function ConcertLanding() {
         </section>
 
         {/* Lineup */}
-        <section className="flex flex-col gap-4">
+        <section className="flex flex-col gap-4" hidden>
           <div className="flex items-end justify-between gap-4">
             <h3 className="font-candy text-2xl font-bold tracking-tight sm:text-3xl">
               The Lineup

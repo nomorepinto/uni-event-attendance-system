@@ -9,7 +9,9 @@ import {
 import type { UserRole } from "@/lib/auth/session";
 
 const navItemsByRole: Record<UserRole, readonly { href: string; label: string }[]> = {
-  attendee: [{ href: "/dashboard", label: "My QR" }],
+  // No in-app link for the QR ticket: attendees land on /dashboard directly
+  // (after login), so a self-link here would be redundant.
+  attendee: [],
   organization: [
     { href: "/scan", label: "Scanner" },
     { href: "/events", label: "Add Event" },
