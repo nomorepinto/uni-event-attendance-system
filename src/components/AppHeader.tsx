@@ -2,12 +2,17 @@ import type { ReactNode } from "react";
 import { AppNav } from "@/components/AppNav";
 import { Separator } from "@/components/ui/separator";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import type { UserRole } from "@/lib/auth/session";
 
 const BUG_REPORT_EMAIL = "awsstudentbuildergrouparcus@gmail.com";
 
 type AppHeaderProps = {
   subtitle: string;
   children?: ReactNode;
+  // Candy-carnival accent for the public landing page.
+  festive?: boolean;
+  // Absent for logged-out visitors: no nav/sign-out until a session exists.
+  role?: UserRole;
 };
 
 export function PageShell({ children }: { children: ReactNode }) {
@@ -19,7 +24,7 @@ export function PageShell({ children }: { children: ReactNode }) {
   );
 }
 
-export function AppHeader({ subtitle, children }: AppHeaderProps) {
+export function AppHeader({ subtitle, children, festive, role }: AppHeaderProps) {
   return (
     <header className="border-b bg-card">
       <div className="mx-auto grid w-full max-w-5xl min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3 sm:flex sm:h-16 sm:px-6 sm:py-0">
@@ -31,7 +36,7 @@ export function AppHeader({ subtitle, children }: AppHeaderProps) {
         </div>
         <div className="order-last col-span-2 w-full min-w-0 sm:order-none sm:ml-auto sm:w-auto">
           <div className="flex w-full items-center gap-2 sm:w-auto sm:gap-3">
-            <AppNav />
+            {role ? <AppNav role={role} /> : null}
             {children}
           </div>
         </div>
@@ -40,6 +45,9 @@ export function AppHeader({ subtitle, children }: AppHeaderProps) {
           <ThemeToggle />
         </div>
       </div>
+      {festive ? (
+        <div aria-hidden className="candy-stripes h-1.5 w-full opacity-90" />
+      ) : null}
       <div className="border-t bg-muted/40">
         <div className="mx-auto w-full max-w-5xl px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
           Made by AWS-SBG: Arcus

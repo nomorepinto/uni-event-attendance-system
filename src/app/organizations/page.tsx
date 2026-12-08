@@ -7,7 +7,7 @@ export default async function OrganizationsPage() {
 
   return (
     <PageShell>
-      <AppHeader subtitle="Organization registry" />
+      <AppHeader role="super-admin" subtitle="Organization registry" />
       <main className="mx-auto w-full min-w-0 max-w-3xl px-4 py-8 sm:px-6">
         <OrganizationsImport />
       </main>

@@ -16,6 +16,15 @@
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+  --font-script: var(--font-pacifico);
+  --font-candy: var(--font-baloo);
+  --color-candy-red: var(--candy-red);
+  --color-candy-berry: var(--candy-berry);
+  --color-candy-pink: var(--candy-pink);
+  --color-candy-sky: var(--candy-sky);
+  --color-candy-mint: var(--candy-mint);
+  --color-candy-cream: var(--candy-cream);
+  --color-candy-gold: var(--candy-gold);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -137,6 +146,15 @@
 }
 
 :root {
+  /* Candy-carnival brand colours: the palette of the Paskong poster art. */
+  --candy-red: oklch(0.58 0.21 25);
+  --candy-berry: oklch(0.42 0.17 15);
+  --candy-pink: oklch(0.7 0.16 350);
+  --candy-sky: oklch(0.85 0.06 220);
+  --candy-mint: oklch(0.75 0.11 165);
+  --candy-cream: oklch(0.96 0.03 90);
+  --candy-gold: oklch(0.82 0.14 85);
+  --snow: #ffffff;
   --destructive-foreground: var(--color-red-700);
   --info: var(--color-blue-500);
   --info-foreground: var(--color-blue-700);
@@ -240,4 +258,241 @@
 #reader canvas,
 #reader img {
   max-width: 100% !important;
+}
+
+/* Landing page snowfall: two parallax flake layers, CSS-only. */
+.snowfall-layer {
+  position: absolute;
+  inset: -100% 0 0 0;
+  pointer-events: none;
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+.snowfall-back {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, rgba(255, 255, 255, 0.9), transparent),
+    radial-gradient(1px 1px at 120px 90px, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 200px 160px, rgba(255, 255, 255, 0.8), transparent);
+  background-size: 260px 260px;
+  opacity: 0.35;
+  animation: snowfall 26s linear infinite;
+}
+
+.snowfall-front {
+  background-image:
+    radial-gradient(2.5px 2.5px at 60px 60px, rgba(255, 255, 255, 0.95), transparent),
+    radial-gradient(2px 2px at 180px 20px, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(3px 3px at 300px 220px, rgba(255, 255, 255, 0.9), transparent);
+  background-size: 340px 340px;
+  opacity: 0.5;
+  animation: snowfall 16s linear infinite;
+}
+
+@keyframes snowfall {
+  from {
+    transform: translateY(-50%);
+  }
+  to {
+    transform: translateY(0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-layer {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Candy-carnival theme — the palette and props of the Paskong poster art
+ * (peppermint bowl, ferris wheel, carousel, snow). Token overrides are scoped
+ * to .candy-theme so the scanner, ticket and admin pages stay neutral.
+ * ------------------------------------------------------------------------- */
+.candy-theme {
+  /* Deep enough that the white snowfall and drifts read against the sky. */
+  --background: oklch(0.91 0.04 228);
+  --foreground: oklch(0.32 0.06 255);
+  --card: oklch(0.995 0.008 340);
+  --card-foreground: oklch(0.32 0.06 255);
+  --popover: oklch(0.995 0.008 340);
+  --popover-foreground: oklch(0.32 0.06 255);
+  --primary: var(--candy-red);
+  --primary-foreground: var(--candy-cream);
+  --secondary: oklch(0.93 0.045 350);
+  --secondary-foreground: oklch(0.4 0.15 15);
+  --muted: oklch(0.89 0.035 228);
+  --muted-foreground: oklch(0.47 0.06 250);
+  --accent: oklch(0.93 0.05 350);
+  --accent-foreground: oklch(0.4 0.15 15);
+  --destructive: var(--candy-red);
+  --destructive-foreground: var(--candy-cream);
+  --border: oklch(0.85 0.045 230);
+  --input: oklch(0.85 0.045 230);
+  --ring: var(--candy-pink);
+  --success: oklch(0.62 0.13 165);
+  --success-foreground: oklch(0.45 0.12 165);
+  --warning: oklch(0.75 0.13 85);
+  --warning-foreground: oklch(0.5 0.14 80);
+  --radius: 1.15rem;
+  --candy-sky-top: oklch(0.82 0.075 225);
+  --candy-sky-mid: oklch(0.87 0.055 340);
+  --candy-sky-low: oklch(0.93 0.03 320);
+  --candy-line: oklch(0.82 0.045 230);
+}
+
+.dark .candy-theme {
+  /* The same carnival after dusk: blueberry sky, brighter candy accents. */
+  --background: oklch(0.24 0.05 255);
+  --foreground: oklch(0.95 0.02 230);
+  --card: oklch(0.3 0.05 258);
+  --card-foreground: oklch(0.95 0.02 230);
+  --popover: oklch(0.3 0.05 258);
+  --popover-foreground: oklch(0.95 0.02 230);
+  --primary: oklch(0.66 0.2 20);
+  --primary-foreground: oklch(0.98 0.02 90);
+  --secondary: oklch(0.38 0.07 330);
+  --secondary-foreground: oklch(0.95 0.04 340);
+  --muted: oklch(0.32 0.045 258);
+  --muted-foreground: oklch(0.76 0.04 240);
+  --accent: oklch(0.38 0.07 330);
+  --accent-foreground: oklch(0.95 0.04 340);
+  --destructive: oklch(0.66 0.2 20);
+  --border: oklch(0.45 0.05 255);
+  --input: oklch(0.45 0.05 255);
+  --ring: oklch(0.74 0.16 350);
+  --success: oklch(0.72 0.13 165);
+  --success-foreground: oklch(0.88 0.08 165);
+  --warning: oklch(0.78 0.14 85);
+  --warning-foreground: oklch(0.95 0.06 90);
+  --candy-sky-top: oklch(0.28 0.07 258);
+  --candy-sky-mid: oklch(0.34 0.08 300);
+  --candy-sky-low: oklch(0.22 0.05 255);
+  --candy-line: oklch(0.45 0.05 255);
+  --snow: oklch(0.92 0.03 230);
+}
+
+/* Sky-to-snow gradient behind the whole landing page. */
+.candy-sky {
+  background:
+    radial-gradient(
+      60% 40% at 14% 0%,
+      color-mix(in oklab, var(--candy-pink) 28%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 36% at 88% 8%,
+      color-mix(in oklab, var(--candy-gold) 26%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      var(--candy-sky-top) 0%,
+      var(--candy-sky-mid) 46%,
+      var(--candy-sky-low) 100%
+    );
+}
+
+/* Candy-cane stripes: header rule, hero frame, banner ribbons. */
+.candy-stripes {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--candy-red) 0 12px,
+    var(--candy-cream) 12px 24px
+  );
+}
+
+/* Peppermint disc. The swirl colour comes from currentColor. */
+.candy-swirl {
+  background-image:
+    radial-gradient(circle, var(--snow) 0 26%, transparent 27%),
+    repeating-conic-gradient(
+      from 0deg,
+      currentColor 0deg 15deg,
+      var(--snow) 15deg 30deg
+    );
+}
+
+/* Scattered sugar sprinkles; keep the layer at low opacity. */
+.candy-sprinkles {
+  background-image:
+    radial-gradient(5px 2px at 18px 24px, var(--candy-pink) 98%, transparent),
+    radial-gradient(5px 2px at 96px 12px, var(--candy-mint) 98%, transparent),
+    radial-gradient(5px 2px at 140px 88px, var(--candy-gold) 98%, transparent),
+    radial-gradient(5px 2px at 52px 132px, var(--candy-red) 98%, transparent),
+    radial-gradient(5px 2px at 118px 156px, var(--candy-pink) 98%, transparent),
+    radial-gradient(2.5px 2.5px at 70px 66px, var(--candy-mint) 98%, transparent),
+    radial-gradient(2.5px 2.5px at 156px 40px, var(--candy-red) 98%, transparent);
+  background-size: 180px 180px;
+}
+
+/* String of carnival bulbs hung across the top of the hero. */
+.candy-lights {
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 0 5px,
+      color-mix(in oklab, var(--candy-berry) 55%, transparent) 5px 6px,
+      transparent 6px
+    ),
+    radial-gradient(circle at 14px 8px, var(--candy-gold) 0 3px, transparent 3.6px),
+    radial-gradient(circle at 42px 9px, var(--candy-pink) 0 3px, transparent 3.6px),
+    radial-gradient(circle at 70px 8px, var(--candy-mint) 0 3px, transparent 3.6px);
+  background-size: 98px 20px;
+  background-repeat: repeat-x;
+  animation: candy-twinkle 3.8s ease-in-out infinite;
+}
+
+/* Rounded snowbanks along the bottom of a section. */
+.snow-drift {
+  background-image:
+    radial-gradient(
+      58% 130% at 12% 100%,
+      var(--snow) 0 62%,
+      transparent 63%
+    ),
+    radial-gradient(46% 115% at 48% 100%, var(--snow) 0 60%, transparent 61%),
+    radial-gradient(52% 140% at 86% 100%, var(--snow) 0 63%, transparent 64%);
+  background-repeat: no-repeat;
+}
+
+/* Poster lettering: script face, white icing outline, drop shadow. */
+.candy-title {
+  color: var(--candy-red);
+  font-family: var(--font-script);
+  font-weight: 400;
+  letter-spacing: 0.005em;
+  line-height: 1.04;
+  text-shadow:
+    0.045em 0.045em 0 var(--snow), -0.045em 0.045em 0 var(--snow),
+    0.045em -0.045em 0 var(--snow), -0.045em -0.045em 0 var(--snow),
+    0 0.11em 0 color-mix(in oklab, var(--candy-berry) 70%, transparent),
+    0 0.22em 0.5em rgb(0 0 0 / 22%);
+}
+
+.dark .candy-title {
+  color: oklch(0.78 0.15 350);
+  text-shadow:
+    0.045em 0.045em 0 oklch(0.28 0.06 258),
+    -0.045em 0.045em 0 oklch(0.28 0.06 258),
+    0.045em -0.045em 0 oklch(0.28 0.06 258),
+    -0.045em -0.045em 0 oklch(0.28 0.06 258),
+    0 0.11em 0 color-mix(in oklab, var(--candy-red) 60%, transparent),
+    0 0.22em 0.5em rgb(0 0 0 / 45%);
+}
+
+@keyframes candy-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .candy-lights {
+    animation: none;
+  }
 }

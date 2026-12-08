@@ -19,6 +19,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Field,
   FieldDescription,
   FieldError,
@@ -28,6 +38,8 @@ import { Fieldset } from "@/components/ui/fieldset";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ToastProvider, toastManager } from "@/components/ui/toast";
+import type { OrganizationOption } from "@/lib/organizations";
 import {
   apiErrorMessage,
   readResponseJson,
@@ -65,6 +77,11 @@ export function OrganizationsImport() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [assignTarget, setAssignTarget] = useState<OrganizationOption | null>(
+    null,
+  );
+  const [assignEmail, setAssignEmail] = useState("");
+  const [assignSaving, setAssignSaving] = useState(false);
   const organizations = useOrganizationsStore((state) => state.organizations);
   const organizationsError = useOrganizationsStore(
     (state) => state.organizationsError,
@@ -75,6 +92,14 @@ export function OrganizationsImport() {
   const loadOrganizations = useOrganizationsStore(
     (state) => state.loadOrganizations,
   );
+  const updateOrganizationAssignment = useOrganizationsStore(
+    (state) => state.updateOrganizationAssignment,
+  );
+
+  function openAssign(organization: OrganizationOption) {
+    setAssignTarget(organization);
+    setAssignEmail(organization.assignedEmail ?? "");
+  }
 
   useEffect(() => {
     void loadOrganizations();
@@ -178,7 +203,65 @@ export function OrganizationsImport() {
     }
   }
 
+  async function submitAssignment(rawEmail: string) {
+    if (!assignTarget) {
+      return;
+    }
+
+    const organizationId = assignTarget.value;
+    const organizationLabel = assignTarget.label;
+    const previousEmail = assignTarget.assignedEmail ?? null;
+    const nextEmail = rawEmail.trim().toLocaleLowerCase("en-US");
+
+    setAssignSaving(true);
+    // Optimistic: reflect the change immediately, roll back on failure.
+    updateOrganizationAssignment(organizationId, nextEmail || null);
+
+    try {
+      const response = await fetch("/api/organizations", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organization_id: organizationId,
+          assigned_email: nextEmail,
+        }),
+      });
+      const data = await readResponseJson(response);
+
+      if (!response.ok) {
+        updateOrganizationAssignment(organizationId, previousEmail);
+        toastManager.add({
+          type: "error",
+          title: nextEmail ? "Could not assign account" : "Could not clear assignment",
+          description: apiErrorMessage(data, "Please try again."),
+        });
+        return;
+      }
+
+      toastManager.add({
+        type: "success",
+        title: nextEmail ? "Account assigned" : "Assignment cleared",
+        description: organizationLabel,
+      });
+      setAssignTarget(null);
+      await loadOrganizations(true);
+    } catch (error) {
+      updateOrganizationAssignment(organizationId, previousEmail);
+      toastManager.add({
+        type: "error",
+        title: "Could not update assignment",
+        description: requestErrorMessage(
+          error,
+          "Could not reach the server. Please try again.",
+        ),
+      });
+    } finally {
+      setAssignSaving(false);
+    }
+  }
+
   return (
+    <ToastProvider position="bottom-right">
     <div className="flex flex-col gap-6">
       <Card aria-busy={adding} className="relative">
         {adding ? <AsyncLoadingOverlay label="Adding organization..." /> : null}
@@ -346,7 +429,8 @@ export function OrganizationsImport() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead>Assigned account</TableHead>
+                  <TableHead className="text-right">Access</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -355,8 +439,24 @@ export function OrganizationsImport() {
                     <TableCell className="font-medium">
                       {organization.label}
                     </TableCell>
+                    <TableCell>
+                      {organization.assignedEmail ? (
+                        <span className="break-all text-sm">
+                          {organization.assignedEmail}
+                        </span>
+                      ) : (
+                        <Badge variant="outline">Unassigned</Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
-                      <Badge variant="success">Available</Badge>
+                      <Button
+                        onClick={() => openAssign(organization)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {organization.assignedEmail ? "Change" : "Assign"}
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -364,7 +464,7 @@ export function OrganizationsImport() {
                   <TableRow>
                     <TableCell
                       className="py-8 text-center text-muted-foreground"
-                      colSpan={2}
+                      colSpan={3}
                     >
                       No organizations found.
                     </TableCell>
@@ -377,7 +477,10 @@ export function OrganizationsImport() {
                           <Skeleton className="h-4 w-2/3" />
                         </TableCell>
                         <TableCell>
-                          <Skeleton className="ml-auto h-5 w-20" />
+                          <Skeleton className="h-4 w-32" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="ml-auto h-8 w-20" />
                         </TableCell>
                       </TableRow>
                     ))
@@ -424,7 +527,73 @@ export function OrganizationsImport() {
           </CardPanel>
         </Card>
       ) : null}
+
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open && !assignSaving) {
+            setAssignTarget(null);
+          }
+        }}
+        open={assignTarget !== null}
+      >
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>Assign organization account</DialogTitle>
+            <DialogDescription>
+              Link this organization to a Cognito admin account. That account
+              logs in and is locked to{" "}
+              {assignTarget?.label ?? "this organization"} for scanning and
+              event creation.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <Field className="w-full">
+              <FieldLabel>Cognito account email</FieldLabel>
+              <Input
+                autoComplete="off"
+                disabled={assignSaving}
+                onChange={(event) => setAssignEmail(event.target.value)}
+                placeholder="org.admin@mmdc.mcl.edu.ph"
+                type="email"
+                value={assignEmail}
+              />
+              <FieldDescription>
+                The account must already exist and belong to the admin group.
+                Leave empty to unassign.
+              </FieldDescription>
+            </Field>
+          </DialogPanel>
+          <DialogFooter>
+            {assignTarget?.assignedEmail ? (
+              <Button
+                disabled={assignSaving}
+                onClick={() => void submitAssignment("")}
+                type="button"
+                variant="ghost"
+              >
+                Clear assignment
+              </Button>
+            ) : null}
+            <DialogClose
+              render={
+                <Button disabled={assignSaving} type="button" variant="outline" />
+              }
+            >
+              Cancel
+            </DialogClose>
+            <Button
+              disabled={assignSaving}
+              loading={assignSaving}
+              onClick={() => void submitAssignment(assignEmail)}
+              type="button"
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
     </div>
+    </ToastProvider>
   );
 }
 

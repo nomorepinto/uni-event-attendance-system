@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getLogoutUrl, revokeRefreshToken } from "@/lib/auth/cognito";
+import { revokeRefreshToken } from "@/lib/auth/cognito";
 import { clearAuthCookies, REFRESH_COOKIE } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +15,9 @@ async function signOut(request: NextRequest) {
     }
   }
 
-  // 303 converts the Sign out POST into a GET against Cognito /logout,
-  // which then redirects to the registered sign-out URL (APP_BASE_URL/).
-  const response = NextResponse.redirect(getLogoutUrl(), 303);
+  // Credential-modal sessions end locally: revoke the refresh token, drop the
+  // cookies, and send the browser back to the landing page.
+  const response = NextResponse.redirect(new URL("/", request.url), 303);
   clearAuthCookies(response.cookies);
   return response;
 }

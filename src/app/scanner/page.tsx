@@ -1,13 +1,19 @@
 import { AppHeader, PageShell } from "@/components/AppHeader";
 import { ScannerWorkspace } from "@/components/ScannerWorkspace";
-import { requireAdminPage } from "@/lib/auth/session";
+import { getAdminContext } from "@/lib/auth/session";
 
 export default async function ScannerPage() {
-  await requireAdminPage("/scanner");
+  const context = await getAdminContext("/scanner");
+
   return (
     <PageShell>
-      <AppHeader subtitle="Scanner View" />
-      <ScannerWorkspace />
+      <AppHeader role={context.role} subtitle="Scanner View" />
+      <ScannerWorkspace
+        isOrganizationAdmin={context.role === "organization"}
+        lockedOrganizationId={
+          context.role === "organization" ? context.organizationId : null
+        }
+      />
     </PageShell>
   );
 }

@@ -1,12 +1,15 @@
 export const EVENT_GSI1PK = "EVENT";
 export const ORGANIZATION_GSI3PK = "ORGANIZATION";
 
-export function memberItemKey(studentId: string): string {
-  const value = studentId.trim();
+// The member PK/SK is now keyed by the Cognito username (the sign-up email)
+// rather than the student number. The student number lives on the item as a
+// plain attribute and the QR payload encodes the Cognito username.
+export function memberItemKey(username: string): string {
+  const value = username.trim();
   return value.startsWith("MEMBER#") ? value : `MEMBER#${value}`;
 }
 
-export function studentIdFromMemberKey(key: string): string {
+export function usernameFromMemberKey(key: string): string {
   const value = key.trim();
   return value.startsWith("MEMBER#") ? value.slice("MEMBER#".length) : value;
 }

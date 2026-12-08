@@ -1,42 +1,95 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  createPkce,
-  createRandomValue,
-  getAuthorizeUrl,
-  safeReturnPath,
+  CognitoError,
+  cognitoErrorMessage,
+  completeNewPassword,
+  login as cognitoLogin,
 } from "@/lib/auth/cognito";
 import {
-  applyOauthCookies,
-  clearAuthCookies,
-  verifyAccessCookie,
+  applyTokenCookies,
+  resolveRole,
+  verifyAccessToken,
 } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
-  const nextPath = safeReturnPath(request.nextUrl.searchParams.get("next"));
-  const verified = await verifyAccessCookie();
+function readString(body: unknown, key: string): string {
+  return typeof body === "object" &&
+    body !== null &&
+    key in body &&
+    typeof (body as Record<string, unknown>)[key] === "string"
+    ? String((body as Record<string, unknown>)[key])
+    : "";
+}
 
-  if (verified.status === "ok") {
-    return NextResponse.redirect(new URL(nextPath, request.url));
+function errorResponse(error: unknown) {
+  const code = error instanceof CognitoError ? error.code : "Generic";
+  return NextResponse.json(
+    { error: cognitoErrorMessage(code), code },
+    { status: code === "UserNotConfirmedException" ? 409 : 401 },
+  );
+}
+
+export async function POST(request: NextRequest) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  if (verified.status === "forbidden") {
-    return NextResponse.redirect(new URL("/forbidden", request.url));
+  const email = readString(body, "email").trim().toLocaleLowerCase("en-US");
+  const password = readString(body, "password");
+  const session = readString(body, "session");
+  const newPassword = readString(body, "newPassword");
+
+  if (!email) {
+    return NextResponse.json({ error: "Email is required" }, { status: 400 });
   }
 
-  const { challenge, verifier } = createPkce();
-  const state = createRandomValue();
-  const nonce = createRandomValue();
-  const response = NextResponse.redirect(getAuthorizeUrl({ challenge, nonce, state }));
+  try {
+    let tokens;
 
-  clearAuthCookies(response.cookies);
-  applyOauthCookies(response.cookies, {
-    nextPath,
-    nonce,
-    state,
-    verifier,
-  });
+    if (session && newPassword) {
+      tokens = await completeNewPassword({ email, newPassword, session });
+    } else {
+      if (!password) {
+        return NextResponse.json(
+          { error: "Email and password are required" },
+          { status: 400 },
+        );
+      }
 
-  return response;
+      const result = await cognitoLogin(email, password);
+
+      if (result.status === "new_password") {
+        return NextResponse.json(
+          { challenge: "NEW_PASSWORD_REQUIRED", session: result.session },
+          { status: 200 },
+        );
+      }
+
+      tokens = result.tokens;
+    }
+
+    const verified = await verifyAccessToken(tokens.accessToken);
+
+    if (verified.status !== "ok") {
+      return NextResponse.json(
+        { error: "Could not establish a session. Please try again." },
+        { status: 401 },
+      );
+    }
+
+    const role = resolveRole(verified.groups);
+    const response = NextResponse.json({
+      role,
+      redirect: role === "attendee" ? "/" : "/scanner",
+    });
+    applyTokenCookies(response.cookies, tokens);
+    return response;
+  } catch (error) {
+    console.error("Login failed:", error);
+    return errorResponse(error);
+  }
 }

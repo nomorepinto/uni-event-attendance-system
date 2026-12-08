@@ -1,35 +1,23 @@
 import "server-only";
 
 import { CognitoJwtVerifier } from "aws-jwt-verify";
-import {
-  CognitoJwtInvalidGroupError,
-  JwtExpiredError,
-} from "aws-jwt-verify/error";
+import { JwtExpiredError } from "aws-jwt-verify/error";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { refreshAccessToken, type CognitoTokenSet } from "@/lib/auth/cognito";
 import { getCognitoConfig } from "@/lib/auth/config";
+import { getOrganizationForAccount } from "@/lib/dynamodb/organizations";
 import {
   ACCESS_COOKIE,
-  OAUTH_NEXT_COOKIE,
-  OAUTH_NONCE_COOKIE,
-  OAUTH_STATE_COOKIE,
-  OAUTH_VERIFIER_COOKIE,
   REFRESH_COOKIE,
 } from "@/lib/auth/cookie-names";
 
-export {
-  ACCESS_COOKIE,
-  OAUTH_NEXT_COOKIE,
-  OAUTH_NONCE_COOKIE,
-  OAUTH_STATE_COOKIE,
-  OAUTH_VERIFIER_COOKIE,
-  REFRESH_COOKIE,
-} from "@/lib/auth/cookie-names";
+export { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookie-names";
 
-const OAUTH_COOKIE_MAX_AGE = 60 * 10;
 const REFRESH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+export type UserRole = "attendee" | "organization" | "super-admin";
 
 type CookieWriter = {
   delete: (name: string) => void;
@@ -48,30 +36,19 @@ type CookieWriter = {
 
 export type AccessVerification =
   | { status: "expired" }
-  | { status: "forbidden" }
   | { status: "invalid" }
   | { status: "missing" }
-  | { status: "ok"; groups?: string[] };
+  | { status: "ok"; username: string; groups: string[] };
 
-type AccessVerifier = ReturnType<
+type Verifier = ReturnType<
   typeof CognitoJwtVerifier.create<{
     clientId: string;
-    groups: string[];
     tokenUse: "access";
     userPoolId: string;
   }>
 >;
 
-type IdVerifier = ReturnType<
-  typeof CognitoJwtVerifier.create<{
-    clientId: string;
-    tokenUse: "id";
-    userPoolId: string;
-  }>
->;
-
-let accessVerifier: AccessVerifier | undefined;
-let idVerifier: IdVerifier | undefined;
+let accessVerifier: Verifier | undefined;
 
 function cookieOptions(maxAge: number) {
   return {
@@ -83,15 +60,13 @@ function cookieOptions(maxAge: number) {
   };
 }
 
-function getAccessVerifier(): AccessVerifier {
+function getAccessVerifier(): Verifier {
   if (!accessVerifier) {
     const config = getCognitoConfig();
+    // No group constraint: every confirmed user (attendees included) receives a
+    // valid access token. Role is derived from the cognito:groups claim below.
     accessVerifier = CognitoJwtVerifier.create({
       clientId: config.clientId,
-      // Accept either the admin or the super-admin group (aws-jwt-verify
-      // treats an array as "at least one overlap"), so existing admin logins
-      // are unaffected while super-admins can reach the admin pages.
-      groups: [config.adminGroup, config.superAdminGroup],
       tokenUse: "access",
       userPoolId: config.userPoolId,
     });
@@ -100,17 +75,15 @@ function getAccessVerifier(): AccessVerifier {
   return accessVerifier;
 }
 
-function getIdVerifier(): IdVerifier {
-  if (!idVerifier) {
-    const config = getCognitoConfig();
-    idVerifier = CognitoJwtVerifier.create({
-      clientId: config.clientId,
-      tokenUse: "id",
-      userPoolId: config.userPoolId,
-    });
+export function resolveRole(groups: string[]): UserRole {
+  const config = getCognitoConfig();
+  if (groups.includes(config.superAdminGroup)) {
+    return "super-admin";
   }
-
-  return idVerifier;
+  if (groups.includes(config.adminGroup)) {
+    return "organization";
+  }
+  return "attendee";
 }
 
 export function applyTokenCookies(
@@ -131,33 +104,6 @@ export function applyTokenCookies(
 export function clearAuthCookies(store: CookieWriter): void {
   store.delete(ACCESS_COOKIE);
   store.delete(REFRESH_COOKIE);
-  store.delete(OAUTH_STATE_COOKIE);
-  store.delete(OAUTH_VERIFIER_COOKIE);
-  store.delete(OAUTH_NONCE_COOKIE);
-  store.delete(OAUTH_NEXT_COOKIE);
-}
-
-export function applyOauthCookies(
-  store: CookieWriter,
-  values: {
-    nextPath: string;
-    nonce: string;
-    state: string;
-    verifier: string;
-  },
-): void {
-  const options = cookieOptions(OAUTH_COOKIE_MAX_AGE);
-  store.set(OAUTH_STATE_COOKIE, values.state, options);
-  store.set(OAUTH_VERIFIER_COOKIE, values.verifier, options);
-  store.set(OAUTH_NONCE_COOKIE, values.nonce, options);
-  store.set(OAUTH_NEXT_COOKIE, values.nextPath, options);
-}
-
-export function clearOauthCookies(store: CookieWriter): void {
-  store.delete(OAUTH_STATE_COOKIE);
-  store.delete(OAUTH_VERIFIER_COOKIE);
-  store.delete(OAUTH_NONCE_COOKIE);
-  store.delete(OAUTH_NEXT_COOKIE);
 }
 
 export async function verifyAccessToken(
@@ -168,36 +114,30 @@ export async function verifyAccessToken(
   }
 
   try {
-    const payload = await getAccessVerifier().verify(token);
-    const rawGroups = (payload as { "cognito:groups"?: unknown })["cognito:groups"];
+    const payload = (await getAccessVerifier().verify(token)) as {
+      "cognito:groups"?: unknown;
+      username?: unknown;
+    };
+    const rawGroups = payload["cognito:groups"];
     const groups = Array.isArray(rawGroups)
       ? rawGroups.filter((group): group is string => typeof group === "string")
       : [];
-    return { status: "ok", groups };
+    // Cognito user names are case-insensitive, but DynamoDB keys are not. Every
+    // consumer of this value (the MEMBER# key, assigned_email matching) treats
+    // the lower-cased email as canonical, so normalise it here at the trust
+    // boundary instead of at each call site.
+    const username =
+      typeof payload.username === "string"
+        ? payload.username.trim().toLocaleLowerCase("en-US")
+        : "";
+    return { status: "ok", username, groups };
   } catch (error) {
     if (error instanceof JwtExpiredError) {
       return { status: "expired" };
     }
 
-    if (error instanceof CognitoJwtInvalidGroupError) {
-      return { status: "forbidden" };
-    }
-
     return { status: "invalid" };
   }
-}
-
-export async function verifyIdToken(
-  token: string,
-  nonce: string,
-): Promise<void> {
-  await getIdVerifier().verify(token, {
-    customJwtCheck: ({ payload }) => {
-      if (payload.nonce !== nonce) {
-        throw new Error("ID token nonce mismatch");
-      }
-    },
-  });
 }
 
 export async function verifyAccessCookie(): Promise<AccessVerification> {
@@ -222,75 +162,176 @@ export async function persistRefreshedSession(): Promise<AccessVerification> {
     }
 
     applyTokenCookies(cookieStore, tokens);
-    return { status: "ok", groups: verified.groups };
+    return verified;
   } catch (error) {
     console.error("Failed to refresh Cognito session:", error);
     return { status: "invalid" };
   }
 }
 
-export async function requireAdminPage(returnPath: string): Promise<void> {
-  const verified = await verifyAccessCookie();
+export type Session =
+  | { status: "anonymous" }
+  | {
+      status: "authenticated";
+      username: string;
+      groups: string[];
+      role: UserRole;
+    };
 
-  if (verified.status === "ok") {
-    return;
-  }
-
-  if (verified.status === "forbidden") {
-    redirect("/forbidden");
-  }
-
-  const cookieStore = await cookies();
-  const canRefresh =
-    Boolean(cookieStore.get(REFRESH_COOKIE)?.value) &&
-    (verified.status === "expired" || verified.status === "missing");
-
-  if (canRefresh) {
-    redirect(`/api/auth/refresh?next=${encodeURIComponent(returnPath)}`);
-  }
-
-  redirect(`/api/auth/login?next=${encodeURIComponent(returnPath)}`);
-}
-
-export async function requireSuperAdminPage(returnPath: string): Promise<void> {
-  const verified = await verifyAccessCookie();
-
-  if (verified.status === "ok") {
-    const { superAdminGroup } = getCognitoConfig();
-    if (verified.groups?.includes(superAdminGroup)) {
-      return;
-    }
-    redirect("/forbidden");
-  }
-
-  if (verified.status === "forbidden") {
-    redirect("/forbidden");
-  }
-
-  const cookieStore = await cookies();
-  const canRefresh =
-    Boolean(cookieStore.get(REFRESH_COOKIE)?.value) &&
-    (verified.status === "expired" || verified.status === "missing");
-
-  if (canRefresh) {
-    redirect(`/api/auth/refresh?next=${encodeURIComponent(returnPath)}`);
-  }
-
-  redirect(`/api/auth/login?next=${encodeURIComponent(returnPath)}`);
-}
-
-export async function requireAdminApi(): Promise<NextResponse | null> {
+/**
+ * Reads the current session for a page without redirecting. Used by `/` to
+ * decide between the concert landing and the attendee ticket.
+ */
+export async function getSession(): Promise<Session> {
   let verified = await verifyAccessCookie();
 
   if (verified.status === "expired" || verified.status === "missing") {
     verified = await persistRefreshedSession();
   }
 
+  if (verified.status !== "ok") {
+    return { status: "anonymous" };
+  }
+
+  return {
+    status: "authenticated",
+    username: verified.username,
+    groups: verified.groups,
+    role: resolveRole(verified.groups),
+  };
+}
+
+/**
+ * Returns an ok verification for an authenticated admin/super-admin, or
+ * redirects the browser (to a silent refresh, or the landing page to sign in).
+ */
+async function authenticateAdmin(returnPath: string): Promise<
+  Extract<AccessVerification, { status: "ok" }>
+> {
+  const verified = await verifyAccessCookie();
+
   if (verified.status === "ok") {
+    return verified;
+  }
+
+  const cookieStore = await cookies();
+  const canRefresh =
+    Boolean(cookieStore.get(REFRESH_COOKIE)?.value) &&
+    (verified.status === "expired" || verified.status === "missing");
+
+  if (canRefresh) {
+    redirect(`/api/auth/refresh?next=${encodeURIComponent(returnPath)}`);
+  }
+
+  redirect("/");
+}
+
+/**
+ * Guards an admin-capable page and returns the resolved role plus the
+ * organization the account is locked to (null for super-admins, and for
+ * organization accounts that have no assignment yet).
+ */
+export async function getAdminContext(returnPath: string): Promise<{
+  role: Exclude<UserRole, "attendee">;
+  username: string;
+  organizationId: string | null;
+}> {
+  const verified = await authenticateAdmin(returnPath);
+  const role = resolveRole(verified.groups);
+
+  if (role === "attendee") {
+    redirect("/forbidden");
+  }
+
+  if (role === "super-admin") {
+    return { role: "super-admin", username: verified.username, organizationId: null };
+  }
+
+  const organization = await getOrganizationForAccount(verified.username);
+  return {
+    role: "organization",
+    username: verified.username,
+    organizationId: organization?.value ?? null,
+  };
+}
+
+export async function requireSuperAdminPage(returnPath: string): Promise<void> {
+  const verified = await authenticateAdmin(returnPath);
+
+  if (resolveRole(verified.groups) !== "super-admin") {
+    redirect("/forbidden");
+  }
+}
+
+export type OrgScope =
+  | { role: "super-admin"; organizationId: null }
+  | { role: "organization"; organizationId: string };
+
+/**
+ * API guard for organization-scoped endpoints. Super-admins are unrestricted;
+ * organization admins are pinned to their assigned organization. Attendees and
+ * unassigned org accounts are rejected.
+ */
+export async function requireOrganizationScope(): Promise<
+  { unauthorized: NextResponse } | { scope: OrgScope; username: string }
+> {
+  let verified = await verifyAccessCookie();
+
+  if (verified.status === "expired" || verified.status === "missing") {
+    verified = await persistRefreshedSession();
+  }
+
+  if (verified.status !== "ok") {
+    return {
+      unauthorized: NextResponse.json(
+        { error: "Unauthorized" },
+        { status: verified.status === "invalid" ? 401 : 401 },
+      ),
+    };
+  }
+
+  const role = resolveRole(verified.groups);
+
+  if (role === "super-admin") {
+    return { scope: { role: "super-admin", organizationId: null }, username: verified.username };
+  }
+
+  if (role === "attendee") {
+    return {
+      unauthorized: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    };
+  }
+
+  const organization = await getOrganizationForAccount(verified.username);
+
+  if (!organization) {
+    return {
+      unauthorized: NextResponse.json(
+        { error: "No organization is assigned to this account" },
+        { status: 403 },
+      ),
+    };
+  }
+
+  return {
+    scope: { role: "organization", organizationId: organization.value },
+    username: verified.username,
+  };
+}
+
+/** API guard requiring a super-admin. */
+export async function requireSuperAdminApi(): Promise<NextResponse | null> {
+  let verified = await verifyAccessCookie();
+
+  if (verified.status === "expired" || verified.status === "missing") {
+    verified = await persistRefreshedSession();
+  }
+
+  if (verified.status === "ok" && resolveRole(verified.groups) === "super-admin") {
     return null;
   }
 
-  if (verified.status === "forbidden") {
+  if (verified.status === "ok") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

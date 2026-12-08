@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth/session";
-import { deleteEvent } from "@/lib/dynamodb/events";
+import { requireOrganizationScope } from "@/lib/auth/session";
+import { deleteEvent, getEvent } from "@/lib/dynamodb/events";
+import { organizationItemKey } from "@/store/dynamodb-keys";
 
 export const dynamic = "force-dynamic";
 
@@ -8,9 +9,9 @@ export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const guard = await requireOrganizationScope();
+  if ("unauthorized" in guard) {
+    return guard.unauthorized;
   }
 
   try {
@@ -28,6 +29,15 @@ export async function DELETE(
         { error: "Server configuration error: missing table configuration" },
         { status: 500 },
       );
+    }
+
+    // Organization accounts may only delete events that belong to them.
+    if (guard.scope.role === "organization") {
+      const event = await getEvent(eventId);
+
+      if (!event || event.GSI3SK !== organizationItemKey(guard.scope.organizationId)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     }
 
     await deleteEvent(eventId);

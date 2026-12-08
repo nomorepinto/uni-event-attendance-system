@@ -1,21 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth/session";
+import { requireOrganizationScope } from "@/lib/auth/session";
 import { checkIn, recordLeave } from "@/lib/dynamodb/attendance";
+import { getEvent } from "@/lib/dynamodb/events";
 import { formatAttendanceClockTime } from "@/lib/scan-time";
+import { organizationItemKey } from "@/store/dynamodb-keys";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const guard = await requireOrganizationScope();
+  if ("unauthorized" in guard) {
+    return guard.unauthorized;
   }
 
   try {
     const body = await request.json();
     const eventId = typeof body.eventId === "string" ? body.eventId.trim() : "";
-    const studentId =
-      typeof body.student_id === "string" ? body.student_id.trim() : "";
+    // The QR payload is now the member's Cognito username (their email).
+    const memberId =
+      typeof body.member_id === "string" ? body.member_id.trim() : "";
     const mode = body.mode === "leave" ? "leave" : "enter";
     const scannedAt =
       typeof body.scannedAt === "string" ? body.scannedAt : undefined;
@@ -23,9 +26,9 @@ export async function POST(request: NextRequest) {
     const timestamp =
       typeof body.timestamp === "number" ? body.timestamp : undefined;
 
-    if (!eventId || !studentId) {
+    if (!eventId || !memberId) {
       return NextResponse.json(
-        { error: "Missing required fields: eventId and student_id" },
+        { error: "Missing required fields: eventId and member_id" },
         { status: 400 },
       );
     }
@@ -37,8 +40,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Organization accounts may only check members into their own events.
+    if (guard.scope.role === "organization") {
+      const event = await getEvent(eventId);
+
+      if (!event || event.GSI3SK !== organizationItemKey(guard.scope.organizationId)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     if (mode === "leave") {
-      const leaveResult = await recordLeave(eventId, studentId, leftAt);
+      const leaveResult = await recordLeave(eventId, memberId, leftAt);
 
       if (leaveResult.status === "not-checked-in") {
         return NextResponse.json(
@@ -50,7 +62,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true }, { status: 200 });
     }
 
-    const result = await checkIn(eventId, studentId, {
+    const result = await checkIn(eventId, memberId, {
       scannedAt: scannedAt ?? formatAttendanceClockTime(),
       timestamp: timestamp ?? Date.now(),
     });

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CircleAlertIcon } from "lucide-react";
 import { AsyncLoadingOverlay } from "@/components/AsyncLoadingOverlay";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,7 +49,17 @@ function eventFromResponse(value: unknown): AttendanceEvent | null {
   return parseAttendanceEvent(value);
 }
 
-export function AddEventForm() {
+type AddEventFormProps = {
+  // Organization admins create events only for their assigned organization:
+  // the org selector is hidden and the submission is pinned to that org.
+  isOrganizationAdmin?: boolean;
+  lockedOrganizationId?: string | null;
+};
+
+export function AddEventForm({
+  isOrganizationAdmin = false,
+  lockedOrganizationId = null,
+}: AddEventFormProps) {
   const [formKey, setFormKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<
@@ -59,19 +76,25 @@ export function AddEventForm() {
   const loadOrganizations = useOrganizationsStore(
     (state) => state.loadOrganizations,
   );
-  const selectedOrganization =
-    organizations.find(
-      (organization) => organization.value === selectedOrganizationId,
-    ) ?? null;
 
   useEffect(() => {
     void loadOrganizations();
   }, [loadOrganizations]);
 
+  // Organization admins are pinned to their assigned org; the selection is
+  // derived from the lock rather than mirrored into state (no cascading render).
+  const effectiveOrganizationId = isOrganizationAdmin
+    ? lockedOrganizationId
+    : selectedOrganizationId;
+  const selectedOrganization =
+    organizations.find(
+      (organization) => organization.value === effectiveOrganizationId,
+    ) ?? null;
+
   async function handleFormSubmit(formValues: Record<string, unknown>) {
     const name = String(formValues.name ?? "").trim();
     const description = String(formValues.description ?? "").trim();
-    const organization = selectedOrganizationId ?? "";
+    const organization = effectiveOrganizationId ?? "";
 
     if (!name || !description) {
       toastManager.add({
@@ -106,7 +129,9 @@ export function AddEventForm() {
 
       if (response.ok && event) {
         addEvent(event);
-        setSelectedOrganizationId(null);
+        setSelectedOrganizationId(
+          isOrganizationAdmin ? lockedOrganizationId : null,
+        );
         toastManager.add({
           type: "success",
           title: "Event added",
@@ -156,7 +181,22 @@ export function AddEventForm() {
           <CardPanel className="flex flex-col gap-4">
             <Field className="w-full" name="organization">
               <FieldLabel>Organization</FieldLabel>
-              {organizationsLoading ? (
+              {isOrganizationAdmin && !lockedOrganizationId ? (
+                <Alert variant="warning">
+                  <CircleAlertIcon />
+                  <AlertTitle>No organization assigned</AlertTitle>
+                  <AlertDescription>
+                    This account is not linked to an organization yet. Contact
+                    the administrator before creating events.
+                  </AlertDescription>
+                </Alert>
+              ) : isOrganizationAdmin ? (
+                <div className="flex min-h-9 items-center">
+                  <Badge variant="secondary">
+                    {selectedOrganization?.label ?? "Your organization"}
+                  </Badge>
+                </div>
+              ) : organizationsLoading ? (
                 <Skeleton
                   aria-label="Loading organizations"
                   className="h-9 w-full"
@@ -237,13 +277,21 @@ export function AddEventForm() {
           <CardFooter className="justify-end gap-2">
             <Button
               disabled={submitting}
-              onClick={() => setSelectedOrganizationId(null)}
+              onClick={() =>
+                setSelectedOrganizationId(
+                  isOrganizationAdmin ? lockedOrganizationId : null,
+                )
+              }
               type="reset"
               variant="ghost"
             >
               Clear
             </Button>
-            <Button loading={submitting} type="submit">
+            <Button
+              disabled={submitting || (isOrganizationAdmin && !lockedOrganizationId)}
+              loading={submitting}
+              type="submit"
+            >
               Add event
             </Button>
           </CardFooter>

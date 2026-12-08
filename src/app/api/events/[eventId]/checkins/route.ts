@@ -1,7 +1,9 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth/session";
+import { requireOrganizationScope } from "@/lib/auth/session";
 import { listEventCheckIns } from "@/lib/dynamodb/attendance";
+import { getEvent } from "@/lib/dynamodb/events";
 import { getOrganizations } from "@/lib/dynamodb/organizations";
+import { organizationItemKey } from "@/store/dynamodb-keys";
 
 export const dynamic = "force-dynamic";
 
@@ -9,9 +11,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ eventId: string }> },
 ) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const guard = await requireOrganizationScope();
+  if ("unauthorized" in guard) {
+    return guard.unauthorized;
   }
 
   try {
@@ -29,6 +31,15 @@ export async function GET(
         { error: "Server configuration error: missing table configuration" },
         { status: 500 },
       );
+    }
+
+    // Organization accounts may only export check-ins for their own events.
+    if (guard.scope.role === "organization") {
+      const event = await getEvent(eventId);
+
+      if (!event || event.GSI3SK !== organizationItemKey(guard.scope.organizationId)) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     }
 
     const checkIns = await listEventCheckIns(eventId);

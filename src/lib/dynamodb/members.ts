@@ -6,42 +6,48 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { dynamodb, tableName } from "@/lib/dynamodb/client";
 import { getOrganization } from "@/lib/dynamodb/organizations";
-import { planMemberRegistration } from "@/lib/member-registration";
 import {
   memberItemKey,
-  studentIdFromMemberKey,
+  usernameFromMemberKey,
 } from "@/store/dynamodb-keys";
 import { type Member } from "@/store/member-item";
 
 export type { Member };
 
-export type MemberDetails = Omit<
-  Member,
-  "PK" | "SK" | "registration_version"
->;
+export type MemberDetails = {
+  email: string;
+  fullName: string;
+  studentId: string;
+  programYear: string;
+  department: string;
+};
 
 export type RegisterMemberResult =
   | { status: "created" }
   | { status: "exists" };
 
+export type UpdateMemberOrganizationResult =
+  | { status: "updated" }
+  | { status: "member-not-found" }
+  | { status: "invalid-organization" };
+
 const MAX_REGISTRATION_ATTEMPTS = 3;
 
+/**
+ * Creates the DynamoDB member item keyed by the Cognito username (email). The
+ * registration is idempotent: an existing member for the same account returns
+ * { status: "exists" } instead of being overwritten.
+ */
 export async function registerMember(
   details: MemberDetails,
-  organizationId: string,
 ): Promise<RegisterMemberResult> {
-  const studentId = details.student_id.trim();
-  const key = memberItemKey(studentId);
-  const selectedOrganizationId = organizationId.trim();
+  const username = details.email.trim().toLocaleLowerCase("en-US");
+  const key = memberItemKey(username);
 
   for (let attempt = 0; attempt < MAX_REGISTRATION_ATTEMPTS; attempt += 1) {
-    const existingMember = await getMember(studentId);
-    const plan = planMemberRegistration(
-      existingMember?.registration_version ?? null,
-      selectedOrganizationId,
-    );
+    const existingMember = await getMember(username);
 
-    if (plan.status === "exists") {
+    if (existingMember) {
       return { status: "exists" };
     }
 
@@ -50,10 +56,13 @@ export async function registerMember(
       Item: {
         PK: key,
         SK: key,
-        ...details,
-        student_id: studentId,
-        current_organization: plan.currentOrganization,
-        registration_version: plan.registrationVersion,
+        email: username,
+        full_name: details.fullName,
+        student_id: details.studentId,
+        course: details.programYear,
+        department: details.department,
+        current_organization: "",
+        registration_version: 1,
       },
       ConditionExpression: "attribute_not_exists(PK)",
     };
@@ -68,7 +77,7 @@ export async function registerMember(
       return { status: "created" };
     } catch (error: unknown) {
       if (isTransactionCanceled(error)) {
-        const memberNow = await getMember(studentId);
+        const memberNow = await getMember(username);
         if (memberNow) {
           return { status: "exists" };
         }
@@ -83,72 +92,107 @@ export async function registerMember(
   }
 
   throw new Error(
-    `Could not register student ${studentId} after concurrent updates`,
+    `Could not register account ${username} after concurrent updates`,
   );
 }
 
-export async function getMember(studentId: string): Promise<Member | null> {
-  const trimmed = studentId.trim();
+export async function getMember(username: string): Promise<Member | null> {
+  const trimmed = username.trim();
   if (!trimmed) {
     return null;
   }
 
-  const keyed = memberItemKey(trimmed);
-  const member = await getMemberByKey(keyed);
+  const member = await getMemberByKey(memberItemKey(trimmed));
   if (member) {
     return member;
   }
 
-  if (keyed !== trimmed) {
-    return getMemberByKey(trimmed);
+  // Profiles completed before user names were normalised at the session
+  // boundary can live under a mixed-case key. Fall back to the canonical
+  // lower-cased one so those accounts still get their ticket.
+  const lowered = trimmed.toLocaleLowerCase("en-US");
+  if (lowered === trimmed) {
+    return null;
   }
 
-  return null;
+  return getMemberByKey(memberItemKey(lowered));
 }
 
-export type UpdateCurrentOrganizationResult =
-  | { status: "updated" }
-  | { status: "member-not-found" }
-  | { status: "invalid-organization" };
+/**
+ * Writes the profile attributes onto the member item for an account whose
+ * Cognito user exists but was never registered in DynamoDB (e.g. admin-created
+ * accounts completing their profile from the ticket page). Existing attributes
+ * such as current_organization are left untouched.
+ */
+export async function upsertMemberProfile(
+  username: string,
+  details: MemberDetails,
+): Promise<void> {
+  const key = memberItemKey(username);
 
+  await dynamodb.send(
+    new UpdateCommand({
+      TableName: tableName(),
+      Key: { PK: key, SK: key },
+      UpdateExpression:
+        "SET PK = :pk, SK = :pk, email = :email, full_name = :full_name, student_id = :student_id, course = :course, department = :department, registration_version = :version",
+      ExpressionAttributeValues: {
+        ":pk": key,
+        ":email": username,
+        ":full_name": details.fullName,
+        ":student_id": details.studentId,
+        ":course": details.programYear,
+        ":department": details.department,
+        ":version": 1,
+      },
+    }),
+  );
+}
+
+/**
+ * Sets the organization a member currently represents ("" clears it). The
+ * organization must exist in the registry.
+ */
 export async function updateMemberCurrentOrganization(
-  studentId: string,
+  username: string,
   organizationId: string,
-): Promise<UpdateCurrentOrganizationResult> {
-  const member = await getMember(studentId);
-  if (!member) {
+): Promise<UpdateMemberOrganizationResult> {
+  const trimmed = username.trim();
+  if (!trimmed) {
     return { status: "member-not-found" };
   }
 
-  if (organizationId) {
-    const organization = await getOrganization(organizationId);
-    if (!organization) {
-      return { status: "invalid-organization" };
-    }
+  const organization = organizationId.trim();
+  if (organization && !(await getOrganization(organization))) {
+    return { status: "invalid-organization" };
   }
 
-  const memberKey = memberItemKey(studentId);
+  const key = memberItemKey(trimmed);
 
   try {
     await dynamodb.send(
       new UpdateCommand({
         TableName: tableName(),
-        Key: {
-          PK: memberKey,
-          SK: memberKey,
-        },
+        Key: { PK: key, SK: key },
         UpdateExpression: "SET current_organization = :organization",
         ExpressionAttributeValues: {
-          ":organization": organizationId,
+          ":organization": organization,
         },
-        ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
+        ConditionExpression: "attribute_exists(PK)",
       }),
     );
+
     return { status: "updated" };
   } catch (error: unknown) {
-    if (isConditionalCheckFailed(error)) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error as { name: string }).name === "ConditionalCheckFailedException"
+    ) {
       return { status: "member-not-found" };
     }
+
     throw error;
   }
 }
@@ -229,16 +273,17 @@ function memberFromRecord(item: Record<string, unknown>): Member | null {
     return null;
   }
 
-  const studentId =
-    typeof item.student_id === "string" && item.student_id
-      ? item.student_id
-      : studentIdFromMemberKey(pk);
+  const email =
+    typeof item.email === "string" && item.email
+      ? item.email
+      : usernameFromMemberKey(pk);
 
   return {
     PK: pk,
     SK: sk,
+    email,
     full_name: typeof item.full_name === "string" ? item.full_name : "",
-    student_id: studentId,
+    student_id: typeof item.student_id === "string" ? item.student_id : "",
     course: typeof item.course === "string" ? item.course : "",
     department: typeof item.department === "string" ? item.department : "",
     current_organization:
@@ -252,15 +297,6 @@ function memberFromRecord(item: Record<string, unknown>): Member | null {
         ? item.registration_version
         : 0,
   };
-}
-
-function isConditionalCheckFailed(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name: string }).name === "ConditionalCheckFailedException"
-  );
 }
 
 function isTransactionCanceled(error: unknown): boolean {

@@ -83,7 +83,17 @@ function isAbortError(error: unknown, signal: AbortSignal): boolean {
   );
 }
 
-export function ScannerWorkspace() {
+type ScannerWorkspaceProps = {
+  // Organization admins are locked to the org their account is assigned to.
+  // Super-admins leave these unset for the free org selector.
+  isOrganizationAdmin?: boolean;
+  lockedOrganizationId?: string | null;
+};
+
+export function ScannerWorkspace({
+  isOrganizationAdmin = false,
+  lockedOrganizationId = null,
+}: ScannerWorkspaceProps) {
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
   const selectedOrganizationId = useEventsStore(
     (state) => state.selectedOrganizationId,
@@ -214,7 +224,10 @@ export function ScannerWorkspace() {
 
   return (
     <main className="mx-auto w-full max-w-5xl min-w-0 space-y-6 overflow-x-clip px-4 py-8 sm:px-6">
-      <EventSelector />
+      <EventSelector
+        isOrganizationAdmin={isOrganizationAdmin}
+        lockedOrganizationId={lockedOrganizationId}
+      />
       <QRScanner />
       <AttendanceDashboard />
     </main>

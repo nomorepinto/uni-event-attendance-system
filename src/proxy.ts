@@ -2,13 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { ACCESS_COOKIE, REFRESH_COOKIE } from "@/lib/auth/cookie-names";
 
 export function proxy(request: NextRequest) {
-  if (
-    request.method === "PATCH" &&
-    request.nextUrl.pathname === "/api/member"
-  ) {
-    return NextResponse.next();
-  }
-
   const hasSession =
     request.cookies.has(ACCESS_COOKIE) || request.cookies.has(REFRESH_COOKIE);
 
@@ -20,9 +13,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const login = new URL("/api/auth/login", request.url);
-  login.searchParams.set("next", request.nextUrl.pathname);
-  return NextResponse.redirect(login);
+  // Sign-in now lives in modals on the landing page; send unauthenticated
+  // visitors there and remember where they were headed.
+  const landing = new URL("/", request.url);
+  landing.searchParams.set("next", request.nextUrl.pathname);
+  return NextResponse.redirect(landing);
 }
 
 export const config = {

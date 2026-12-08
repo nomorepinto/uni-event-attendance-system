@@ -15,6 +15,10 @@ type OrganizationsState = {
   organizationsLoaded: boolean;
   organizationsLoading: boolean;
   loadOrganizations: (force?: boolean) => Promise<void>;
+  updateOrganizationAssignment: (
+    value: string,
+    assignedEmail: string | null,
+  ) => void;
 };
 
 let activeLoad: Promise<void> | null = null;
@@ -69,5 +73,22 @@ export const useOrganizationsStore = create<OrganizationsState>((set, get) => ({
     } finally {
       activeLoad = null;
     }
+  },
+
+  updateOrganizationAssignment: (value, assignedEmail) => {
+    set((state) => ({
+      organizations: state.organizations.map((organization) => {
+        if (organization.value !== value) {
+          return organization;
+        }
+        const next = { ...organization };
+        if (assignedEmail) {
+          next.assignedEmail = assignedEmail;
+        } else {
+          delete next.assignedEmail;
+        }
+        return next;
+      }),
+    }));
   },
 }));

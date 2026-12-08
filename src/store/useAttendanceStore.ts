@@ -1,25 +1,26 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { formatAttendanceClockTime } from "@/lib/scan-time";
-import { memberItemKey, studentIdFromMemberKey } from "@/store/dynamodb-keys";
+import { memberItemKey, usernameFromMemberKey } from "@/store/dynamodb-keys";
 import { type Member } from "@/store/member-item";
 import { useEventsStore } from "@/store/useEventsStore";
 
 /**
  * DynamoDB Member item
  *
- * PK: MEMBER#(student_id)
- * SK: MEMBER#(student_id)
+ * PK: MEMBER#(cognito username / email)
+ * SK: MEMBER#(cognito username / email)
+ * email: string
  * full_name: string
- * student_id: string
- * course: string
+ * student_id: string (the real student number, plain attribute)
+ * course: string (program & year)
  * department: string
  * current_organization: uuid
  *
  * DynamoDB Attendance item (intended write from scan history)
  *
  * PK: EVENT#(uuid)
- * SK: MEMBER#(uuid)
+ * SK: MEMBER#(cognito username)
  * member_organization: uuid
  * scannedAt: timestamp
  * leftAt: timestamp
@@ -68,21 +69,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function memberFromDynamoItem(
   item: Record<string, unknown>,
-  scannedStudentId: string,
+  scannedUsername: string,
 ): Member {
   const key =
     (typeof item.PK === "string" && item.PK) ||
     (typeof item.SK === "string" && item.SK) ||
-    memberItemKey(scannedStudentId);
+    memberItemKey(scannedUsername);
 
   return {
     PK: key,
     SK: typeof item.SK === "string" && item.SK ? item.SK : key,
+    email:
+      typeof item.email === "string" && item.email
+        ? item.email
+        : usernameFromMemberKey(key),
     full_name: typeof item.full_name === "string" ? item.full_name : "",
     student_id:
-      typeof item.student_id === "string" && item.student_id
-        ? item.student_id
-        : studentIdFromMemberKey(key),
+      typeof item.student_id === "string" ? item.student_id : "",
     course: typeof item.course === "string" ? item.course : "",
     department: typeof item.department === "string" ? item.department : "",
     current_organization:
@@ -116,10 +119,10 @@ export function parseAttendanceRecord(
       : typeof raw.timestamp === "string"
         ? Number(raw.timestamp)
         : 0;
-  const studentId =
-    typeof raw.student_id === "string" && raw.student_id
-      ? raw.student_id
-      : studentIdFromMemberKey(sk);
+  const email =
+    typeof raw.email === "string" && raw.email
+      ? raw.email
+      : usernameFromMemberKey(sk);
 
   return {
     id: `${pk}#${sk}`,
@@ -128,8 +131,10 @@ export function parseAttendanceRecord(
     member: {
       PK: sk,
       SK: sk,
+      email,
       full_name: typeof raw.full_name === "string" ? raw.full_name : "",
-      student_id: studentId,
+      student_id:
+        typeof raw.student_id === "string" ? raw.student_id : "",
       course: typeof raw.course === "string" ? raw.course : "",
       department: typeof raw.department === "string" ? raw.department : "",
       current_organization:

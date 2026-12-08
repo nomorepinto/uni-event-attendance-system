@@ -99,11 +99,13 @@ export function QRScanner() {
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
   const canScan = Boolean(selectedEventPK);
 
-  const processScannedStudentId = useCallback(
+  const processScannedUsername = useCallback(
     async (scannedText: string) => {
       console.log("Scanned text from QR:", scannedText);
-      const trimmedStudentId = scannedText.trim();
-      if (!trimmedStudentId) return;
+      // The QR payload is the attendee's Cognito username (their email), which
+      // is also what the MEMBER# key and /api/checkin's member_id expect.
+      const scannedUsername = scannedText.trim();
+      if (!scannedUsername) return;
 
       if (!useEventsStore.getState().selectedEventPK) {
         setScanStatus("error");
@@ -130,7 +132,7 @@ export function QRScanner() {
 
       try {
         const response = await fetch(
-          `/api/member?student_id=${encodeURIComponent(trimmedStudentId)}`,
+          `/api/member?member_id=${encodeURIComponent(scannedUsername)}`,
         );
         const data = await readResponseJson(response);
         const dataRecord =
@@ -147,7 +149,7 @@ export function QRScanner() {
         ) {
           const member = memberFromDynamoItem(
             dataRecord.member as Record<string, unknown>,
-            trimmedStudentId,
+            scannedUsername,
           );
           setCurrentMember(member);
 
@@ -183,11 +185,11 @@ export function QRScanner() {
               `Left at ${record.leftAt}: ${member.full_name || "Member Found"}`,
             );
             const rawEventId = record.PK.replace(/^EVENT#/, "");
-            const rawStudentId = (record.SK || member.PK).replace(/^MEMBER#/, "");
+            const rawMemberId = (record.SK || member.PK).replace(/^MEMBER#/, "");
             const persistError = await persistCheckIn(
               {
                 eventId: rawEventId,
-                student_id: rawStudentId,
+                member_id: rawMemberId,
                 mode: "leave",
                 leftAt: record.leftAt,
               },
@@ -220,11 +222,11 @@ export function QRScanner() {
               `Checked in: ${member.full_name || "Member Found"}`,
             );
             const rawEventId = record.PK.replace(/^EVENT#/, "");
-            const rawStudentId = (record.SK || member.PK).replace(/^MEMBER#/, "");
+            const rawMemberId = (record.SK || member.PK).replace(/^MEMBER#/, "");
             const persistError = await persistCheckIn(
               {
                 eventId: rawEventId,
-                student_id: rawStudentId,
+                member_id: rawMemberId,
                 scannedAt: record.scannedAt,
                 timestamp: record.timestamp,
               },
@@ -318,7 +320,7 @@ export function QRScanner() {
           },
         },
         (decodedText) => {
-          processScannedStudentId(decodedText);
+          processScannedUsername(decodedText);
         },
         () => {}
       );
@@ -371,7 +373,7 @@ export function QRScanner() {
       });
 
       if (result && result.data) {
-        await processScannedStudentId(result.data);
+        await processScannedUsername(result.data);
       } else {
         throw new Error("No QR detected");
       }

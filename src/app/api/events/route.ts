@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth/session";
+import { requireOrganizationScope } from "@/lib/auth/session";
 import { createEvent, getEvents } from "@/lib/dynamodb/events";
 import { getOrganization } from "@/lib/dynamodb/organizations";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const guard = await requireOrganizationScope();
+  if ("unauthorized" in guard) {
+    return guard.unauthorized;
   }
 
   try {
@@ -19,8 +19,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Organization accounts only ever see their own events; super-admins may
+    // filter by any organization or view all of them.
     const organization =
-      request.nextUrl.searchParams.get("organization")?.trim() ?? "";
+      guard.scope.role === "organization"
+        ? guard.scope.organizationId
+        : request.nextUrl.searchParams.get("organization")?.trim() ?? "";
 
     if (organization && !(await getOrganization(organization))) {
       return NextResponse.json(
@@ -44,9 +48,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const guard = await requireOrganizationScope();
+  if ("unauthorized" in guard) {
+    return guard.unauthorized;
   }
 
   try {
@@ -56,6 +60,17 @@ export async function POST(request: NextRequest) {
       typeof body.description === "string" ? body.description.trim() : "";
     const organization =
       typeof body.organization === "string" ? body.organization.trim() : "";
+
+    if (
+      guard.scope.role === "organization" &&
+      guard.scope.organizationId &&
+      organization !== guard.scope.organizationId
+    ) {
+      return NextResponse.json(
+        { error: "Your account can only create events for its own organization" },
+        { status: 403 },
+      );
+    }
 
     if (!name || !description || !organization) {
       return NextResponse.json(

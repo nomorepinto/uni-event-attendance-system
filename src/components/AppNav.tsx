@@ -1,24 +1,25 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton } from "@/components/SignOutButton";
-import { Button } from "@/components/ui/button";
 import {
   segmentedControlItemVariants,
   segmentedControlRootClassName,
 } from "@/lib/segmented-control";
+import type { UserRole } from "@/lib/auth/session";
 
-const publicNavItems = [
-  { href: "/", label: "Register" },
-  { href: "/retrieve", label: "Retrieve" },
-] as const;
-
-const adminNavItems = [
-  { href: "/scanner", label: "Scanner" },
-  { href: "/addevent", label: "Add Event" },
-  { href: "/organizations", label: "Organizations" },
-] as const;
+const navItemsByRole: Record<UserRole, readonly { href: string; label: string }[]> = {
+  attendee: [{ href: "/", label: "My QR" }],
+  organization: [
+    { href: "/scanner", label: "Scanner" },
+    { href: "/addevent", label: "Add Event" },
+  ],
+  "super-admin": [
+    { href: "/scanner", label: "Scanner" },
+    { href: "/addevent", label: "Add Event" },
+    { href: "/organizations", label: "Organizations" },
+  ],
+};
 
 const navItemClassName = segmentedControlItemVariants({
   size: "sm",
@@ -59,38 +60,13 @@ function SegmentedPageNav({
   );
 }
 
-function isPublicPath(pathname: string) {
-  return pathname === "/" || pathname === "/retrieve";
-}
-
-export function AppNav() {
+export function AppNav({ role }: { role: UserRole }) {
   const pathname = usePathname();
-
-  if (isPublicPath(pathname)) {
-    return (
-      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:gap-3">
-        <SegmentedPageNav items={publicNavItems} pathname={pathname} />
-        <Button
-          onFocus={preloadScanner}
-          onMouseEnter={preloadScanner}
-          render={<a href="/api/auth/login?next=/scanner" />}
-          size="sm"
-        >
-          Admin
-        </Button>
-      </div>
-    );
-  }
 
   return (
     <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:gap-3">
-      <SegmentedPageNav items={adminNavItems} pathname={pathname} />
-      <div className="flex items-center gap-2 sm:gap-3">
-        <Button render={<Link href="/" />} size="sm">
-          Register
-        </Button>
-        <SignOutButton />
-      </div>
+      <SegmentedPageNav items={navItemsByRole[role]} pathname={pathname} />
+      <SignOutButton />
     </div>
   );
 }

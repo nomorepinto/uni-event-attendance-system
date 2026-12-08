@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { CircleAlertIcon, Trash2 } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -59,7 +65,17 @@ type EventSelectItem = {
   value: string;
 };
 
-export function EventSelector() {
+type EventSelectorProps = {
+  // Organization admins scan only the org their account is assigned to: the
+  // org selector is replaced by a read-only badge and the selection is forced.
+  isOrganizationAdmin?: boolean;
+  lockedOrganizationId?: string | null;
+};
+
+export function EventSelector({
+  isOrganizationAdmin = false,
+  lockedOrganizationId = null,
+}: EventSelectorProps) {
   const events = useEventsStore((state) => state.events);
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
   const selectedOrganizationId = useEventsStore(
@@ -106,6 +122,15 @@ export function EventSelector() {
     // the persisted selectedOrganizationId on its own.
     void loadOrganizations();
   }, [loadOrganizations]);
+
+  useEffect(() => {
+    // Organization admins are pinned to their assigned organization. Force the
+    // selection on mount / whenever the lock changes so a persisted selection
+    // pointing at another org is corrected.
+    if (isOrganizationAdmin && lockedOrganizationId) {
+      setSelectedOrganizationId(lockedOrganizationId);
+    }
+  }, [isOrganizationAdmin, lockedOrganizationId, setSelectedOrganizationId]);
 
   const organizationKey = selectedOrganizationId
     ? organizationItemKey(selectedOrganizationId)
@@ -177,6 +202,29 @@ export function EventSelector() {
     }
   }
 
+  if (isOrganizationAdmin && !lockedOrganizationId) {
+    return (
+      <ToastProvider position="bottom-right">
+        <Card>
+          <CardHeader>
+            <CardTitle>Active event</CardTitle>
+          </CardHeader>
+          <CardPanel>
+            <Alert variant="warning">
+              <CircleAlertIcon />
+              <AlertTitle>No organization assigned</AlertTitle>
+              <AlertDescription>
+                This account is not linked to an organization yet. Contact the
+                administrator to have your organization assigned before you can
+                scan attendance.
+              </AlertDescription>
+            </Alert>
+          </CardPanel>
+        </Card>
+      </ToastProvider>
+    );
+  }
+
   return (
     <ToastProvider position="bottom-right">
       <Card>
@@ -190,7 +238,21 @@ export function EventSelector() {
         <CardPanel className="flex flex-col gap-4">
           <Field className="w-full">
             <FieldLabel>Organization</FieldLabel>
-            {organizationsLoading ? (
+            {isOrganizationAdmin ? (
+              organizationsLoading && !selectedOrganization ? (
+                <Skeleton
+                  aria-label="Loading organization"
+                  className="h-9 w-full"
+                  role="status"
+                />
+              ) : (
+                <div className="flex min-h-9 items-center">
+                  <Badge variant="secondary">
+                    {selectedOrganization?.label ?? "Your organization"}
+                  </Badge>
+                </div>
+              )
+            ) : organizationsLoading ? (
               <Skeleton
                 aria-label="Loading organizations"
                 className="h-9 w-full"
@@ -242,6 +304,8 @@ export function EventSelector() {
                     Retry
                   </Button>
                 </span>
+              ) : isOrganizationAdmin ? (
+                "Your account scans events for this organization only."
               ) : (
                 "Events are listed only for the selected organization."
               )}

@@ -1,136 +1,86 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isPasswordStrong,
   parseMemberRegistrationInput,
-  planMemberRegistration,
 } from "./member-registration.ts";
 
-test("normalizes registration fields and accepts one organization", () => {
+test("normalizes registration fields and lowercases the email", () => {
   assert.deepEqual(
     parseMemberRegistrationInput({
-      full_name: "  Student Name ",
+      email: "  Juan.DelaCruz@MMDC.MCL.EDU.PH ",
+      full_name: " Student Name ",
       student_id: " 2024105858 ",
-      course: " CS-3 ",
-      department: " CCS ",
-      organization_id: " org-a ",
+      program_year: " BSIT – 3rd Year ",
+      department: " SBIT ",
     }),
     {
       ok: true,
       value: {
+        email: "juan.delacruz@mmdc.mcl.edu.ph",
         fullName: "Student Name",
         studentId: "2024105858",
-        course: "CS-3",
-        department: "CCS",
-        organizationId: "org-a",
-        isGuest: false,
+        programYear: "BSIT – 3rd Year",
+        department: "SBIT",
       },
     },
   );
 });
 
-test("accepts explicit no organization and rejects a missing selection", () => {
-  const requiredFields = {
-    full_name: "Student Name",
-    student_id: "2024105858",
-    course: "CS-3",
-    department: "CCS",
-  };
-
+test("department is optional but the other fields are required", () => {
   assert.equal(
     parseMemberRegistrationInput({
-      ...requiredFields,
-      organization_id: null,
+      email: "juan@mmdc.edu.ph",
+      full_name: "Student Name",
+      student_id: "2024105858",
+      program_year: "BSIT – 3rd Year",
     }).ok,
     true,
   );
-  assert.deepEqual(parseMemberRegistrationInput(requiredFields), {
-    ok: false,
-    reason: "invalid",
-  });
+
+  for (const missing of ["email", "full_name", "student_id", "program_year"]) {
+    assert.deepEqual(
+      parseMemberRegistrationInput({
+        email: "juan@mmdc.edu.ph",
+        full_name: "Student Name",
+        student_id: "2024105858",
+        program_year: "BSIT – 3rd Year",
+        [missing]: "",
+      }),
+      { ok: false, reason: missing === "email" ? "invalid-email" : "invalid" },
+    );
+  }
 });
 
-test("plans a new registration with no organization", () => {
-  assert.deepEqual(planMemberRegistration(null, ""), {
-    status: "created",
-    currentOrganization: "",
-    staleOrganizationIds: [],
-    registrationVersion: 1,
-  });
-});
-
-test("plans a new registration with one organization", () => {
-  assert.deepEqual(planMemberRegistration(null, " org-a "), {
-    status: "created",
-    currentOrganization: "org-a",
-    staleOrganizationIds: [],
-    registrationVersion: 1,
-  });
-});
-
-test("rejects an existing registration instead of replacing it", () => {
-  assert.deepEqual(planMemberRegistration(3, "org-c"), { status: "exists" });
-  assert.deepEqual(planMemberRegistration(1, "org-b"), { status: "exists" });
-  assert.deepEqual(planMemberRegistration(0, ""), { status: "exists" });
-});
-
-test("accepts a guest and ignores submitted student fields", () => {
+test("rejects an over-long student number", () => {
   assert.deepEqual(
     parseMemberRegistrationInput({
-      full_name: " Guest Name ",
-      student_id: "ignored",
-      course: "ignored",
-      department: "ignored",
-      organization_id: " org-a ",
-      is_guest: true,
+      email: "juan@mmdc.edu.ph",
+      full_name: "Student Name",
+      student_id: "12345678901",
+      program_year: "BSIT – 3rd Year",
     }),
-    {
-      ok: true,
-      value: {
-        fullName: "Guest Name",
-        studentId: "",
-        course: "",
-        department: "",
-        organizationId: "org-a",
-        isGuest: true,
-      },
-    },
+    { ok: false, reason: "student-number-too-long" },
   );
 });
 
-test("requires a real organization for guests", () => {
+test("rejects a malformed email", () => {
   assert.deepEqual(
     parseMemberRegistrationInput({
-      full_name: "Guest Name",
-      organization_id: null,
-      is_guest: true,
+      email: "not-an-email",
+      full_name: "Student Name",
+      student_id: "2024105858",
+      program_year: "BSIT – 3rd Year",
     }),
-    { ok: false, reason: "invalid" },
-  );
-  assert.deepEqual(
-    parseMemberRegistrationInput({
-      full_name: "Guest Name",
-      organization_id: "  ",
-      is_guest: true,
-    }),
-    { ok: false, reason: "invalid" },
-  );
-  assert.deepEqual(
-    parseMemberRegistrationInput({
-      full_name: "  ",
-      organization_id: "org-a",
-      is_guest: true,
-    }),
-    { ok: false, reason: "invalid" },
+    { ok: false, reason: "invalid-email" },
   );
 });
 
-test("guests bypass the student-number length rule", () => {
-  const result = parseMemberRegistrationInput({
-    full_name: "Guest Name",
-    // Over-long student numbers are ignored for guests, not rejected.
-    student_id: "12345678901234567890",
-    organization_id: "org-a",
-    is_guest: true,
-  });
-  assert.equal(result.ok, true);
+test("password policy requires length and all character classes", () => {
+  assert.equal(isPasswordStrong("Sh1!"), false);
+  assert.equal(isPasswordStrong("alllowercase1!"), false);
+  assert.equal(isPasswordStrong("ALLUPPERCASE1!"), false);
+  assert.equal(isPasswordStrong("NoNumbers!!"), false);
+  assert.equal(isPasswordStrong("NoSpecial1A"), false);
+  assert.equal(isPasswordStrong("Str0ng!Pass"), true);
 });

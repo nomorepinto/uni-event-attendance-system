@@ -44,10 +44,13 @@ export type OrganizationImportResult = {
 };
 
 export async function listOrganizations(): Promise<OrganizationOption[]> {
-  return (await listOrganizationRecords()).map(({ label, value }) => ({
-    label,
-    value,
-  }));
+  return (await listOrganizationRecords()).map(
+    ({ label, value, assignedEmail }) => ({
+      label,
+      value,
+      ...(assignedEmail ? { assignedEmail } : {}),
+    }),
+  );
 }
 
 export async function getOrganization(
@@ -210,7 +213,8 @@ async function listOrganizationRecords(): Promise<OrganizationRecord[]> {
         ExpressionAttributeValues: {
           ":organization": ORGANIZATION_GSI4PK,
         },
-        ProjectionExpression: "PK, SK, org_name, normalized_org_name",
+        ProjectionExpression:
+          "PK, SK, org_name, normalized_org_name, assigned_email",
         ScanIndexForward: true,
       }),
     );
@@ -279,6 +283,78 @@ async function updateOrganization(
   );
 }
 
+export async function getOrganizationForAccount(
+  username: string,
+): Promise<OrganizationOption | null> {
+  const account = username.trim().toLocaleLowerCase("en-US");
+  if (!account) {
+    return null;
+  }
+
+  const records = await listOrganizationRecords();
+  const match = records.find(
+    (record) => record.assignedEmail?.toLocaleLowerCase("en-US") === account,
+  );
+
+  return match ? { label: match.label, value: match.value } : null;
+}
+
+/**
+ * Assigns (or clears, when email is empty) the Cognito account that an
+ * organization is locked to. An account can only ever back one organization,
+ * so any previous holder of the email is cleared first.
+ */
+export async function assignOrganizationAccount(
+  organizationId: string,
+  email: string,
+): Promise<{ status: "updated" } | { status: "not-found" }> {
+  const existing = await getOrganization(organizationId);
+  if (!existing) {
+    return { status: "not-found" };
+  }
+
+  const normalizedEmail = email.trim().toLocaleLowerCase("en-US");
+
+  // One account per organization: detach the email from any other org.
+  if (normalizedEmail) {
+    const records = await listOrganizationRecords();
+    const holders = records.filter(
+      (record) =>
+        record.value !== organizationId &&
+        record.assignedEmail?.toLocaleLowerCase("en-US") === normalizedEmail,
+    );
+
+    for (const holder of holders) {
+      await setAssignedEmail(holder.value, "");
+    }
+  }
+
+  await setAssignedEmail(organizationId, normalizedEmail);
+  return { status: "updated" };
+}
+
+async function setAssignedEmail(
+  organizationId: string,
+  email: string,
+): Promise<void> {
+  const key = organizationItemKey(organizationId);
+  await dynamodb.send(
+    new UpdateCommand({
+      TableName: tableName(),
+      Key: { PK: key, SK: key },
+      ...(email
+        ? {
+            UpdateExpression: "SET assigned_email = :email",
+            ExpressionAttributeValues: { ":email": email },
+          }
+        : {
+            UpdateExpression: "REMOVE assigned_email",
+          }),
+      ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
+    }),
+  );
+}
+
 function organizationFromRecord(
   item: Record<string, unknown>,
 ): OrganizationRecord | null {
@@ -302,5 +378,15 @@ function organizationFromRecord(
       ? item.normalized_org_name
       : normalizeOrganizationName(label);
 
-  return { label, normalizedName, value };
+  const assignedEmail =
+    typeof item.assigned_email === "string" && item.assigned_email.trim()
+      ? item.assigned_email.trim().toLocaleLowerCase("en-US")
+      : "";
+
+  return {
+    label,
+    normalizedName,
+    value,
+    ...(assignedEmail ? { assignedEmail } : {}),
+  };
 }

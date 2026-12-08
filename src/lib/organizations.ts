@@ -1,6 +1,10 @@
 export type OrganizationOption = {
   label: string;
   value: string;
+  // Cognito email of the account this organization is assigned to (super-admin
+  // registry view only). Absent when unassigned or when the viewer is not a
+  // super-admin.
+  assignedEmail?: string;
 };
 
 export const NO_ORGANIZATION_VALUE = "__none__";
@@ -44,8 +48,11 @@ export function parseOrganizationOptions(value: unknown): OrganizationOption[] {
     throw new Error("The server returned invalid organization data.");
   }
 
-  return value.organizations.map(({ label, value: organizationId }) => ({
+  return value.organizations.map(
+    ({ label, value: organizationId, assignedEmail }: OrganizationOption) => ({
       label,
       value: organizationId,
-    }));
+      ...(assignedEmail ? { assignedEmail } : {}),
+    }),
+  );
 }

@@ -10,7 +10,6 @@ import { formatAttendanceClockTime } from "@/lib/scan-time";
 import {
   eventItemKey,
   memberItemKey,
-  studentIdFromMemberKey,
 } from "@/store/dynamodb-keys";
 
 export type CheckInResult =
@@ -25,6 +24,7 @@ export type LeaveResult =
 export type EventCheckIn = {
   PK: string;
   SK: string;
+  email: string;
   full_name: string;
   student_id: string;
   course: string;
@@ -38,15 +38,15 @@ export type EventCheckIn = {
 
 export async function checkIn(
   eventId: string,
-  studentId: string,
+  username: string,
   attendance?: {
     scannedAt: string;
     timestamp: number;
   },
 ): Promise<CheckInResult> {
   const eventPK = eventItemKey(eventId);
-  const memberSK = memberItemKey(studentId);
-  const member = await getMember(studentId);
+  const memberSK = memberItemKey(username);
+  const member = await getMember(username);
   if (!member) {
     return { status: "member-not-found" };
   }
@@ -99,11 +99,11 @@ export async function checkIn(
 
 export async function recordLeave(
   eventId: string,
-  studentId: string,
+  username: string,
   leftAt?: string,
 ): Promise<LeaveResult> {
   const eventPK = eventItemKey(eventId);
-  const memberSK = memberItemKey(studentId);
+  const memberSK = memberItemKey(username);
   const leftAtValue = leftAt ?? formatAttendanceClockTime();
 
   try {
@@ -152,8 +152,9 @@ export async function listEventCheckIns(
     return {
       PK: typeof checkIn.PK === "string" && checkIn.PK ? checkIn.PK : eventPK,
       SK: sk,
+      email: member?.email ?? "",
       full_name: member?.full_name ?? "",
-      student_id: member?.student_id || studentIdFromMemberKey(sk),
+      student_id: member?.student_id ?? "",
       course: member?.course ?? "",
       department: member?.department ?? "",
       member_organization:

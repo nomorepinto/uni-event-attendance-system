@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/auth/session";
+import {
+  getSession,
+  requireSuperAdminApi,
+} from "@/lib/auth/session";
+import {
+  CognitoError,
+  cognitoErrorMessage,
+  verifyAdminAccount,
+} from "@/lib/auth/cognito";
 import {
   MAX_ORGANIZATION_CSV_BYTES,
   OrganizationCsvError,
   parseOrganizationCsv,
 } from "@/lib/organization-csv";
 import {
+  assignOrganizationAccount,
   listOrganizations,
   OrganizationImportError,
   upsertOrganizations,
@@ -16,8 +25,18 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const organizations = await listOrganizations();
+
+    // The assigned account email is registry-administration data: only
+    // super-admins receive it. Everyone else gets the plain selector list.
+    const session = await getSession();
+    const isSuperAdmin =
+      session.status === "authenticated" && session.role === "super-admin";
+    const payload = isSuperAdmin
+      ? organizations
+      : organizations.map(({ label, value }) => ({ label, value }));
+
     return NextResponse.json(
-      { organizations },
+      { organizations: payload },
       { headers: { "Cache-Control": "no-store" }, status: 200 },
     );
   } catch (error) {
@@ -29,10 +48,85 @@ export async function GET() {
   }
 }
 
+/**
+ * Super-admin only: assign (or clear) the Cognito account an organization is
+ * locked to. The account must exist and belong to the admin group.
+ */
+export async function PATCH(request: NextRequest) {
+  const forbidden = await requireSuperAdminApi();
+  if (forbidden) {
+    return forbidden;
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const record =
+    typeof body === "object" && body !== null
+      ? (body as Record<string, unknown>)
+      : {};
+  const organizationId =
+    typeof record.organization_id === "string"
+      ? record.organization_id.trim()
+      : "";
+  const assignedEmail =
+    typeof record.assigned_email === "string"
+      ? record.assigned_email.trim().toLocaleLowerCase("en-US")
+      : "";
+
+  if (!organizationId) {
+    return NextResponse.json(
+      { error: "Missing organization_id" },
+      { status: 400 },
+    );
+  }
+
+  if (!process.env.DYNAMODB_TABLE_NAME) {
+    return NextResponse.json(
+      { error: "Server configuration error: missing table configuration" },
+      { status: 500 },
+    );
+  }
+
+  try {
+    if (assignedEmail) {
+      await verifyAdminAccount(assignedEmail);
+    }
+
+    const result = await assignOrganizationAccount(
+      organizationId,
+      assignedEmail,
+    );
+
+    if (result.status === "not-found") {
+      return NextResponse.json(
+        { error: "Organization is not in the registry" },
+        { status: 404 },
+      );
+    }
+
+    return NextResponse.json(
+      { success: true, assigned_email: assignedEmail },
+      { status: 200 },
+    );
+  } catch (error) {
+    console.error("Error assigning organization account:", error);
+    const code = error instanceof CognitoError ? error.code : "Generic";
+    return NextResponse.json(
+      { error: cognitoErrorMessage(code), code },
+      { status: 400 },
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
-  const unauthorized = await requireAdminApi();
-  if (unauthorized) {
-    return unauthorized;
+  const forbidden = await requireSuperAdminApi();
+  if (forbidden) {
+    return forbidden;
   }
 
   try {

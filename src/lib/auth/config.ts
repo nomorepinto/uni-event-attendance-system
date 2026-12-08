@@ -7,8 +7,6 @@ export type CognitoConfig = {
   clientId: string;
   clientSecret: string;
   domain: string;
-  logoutUri: string;
-  redirectUri: string;
   userPoolId: string;
 };
 
@@ -34,8 +32,6 @@ export function getCognitoConfig(): CognitoConfig {
     clientId: required("COGNITO_CLIENT_ID"),
     clientSecret: required("COGNITO_CLIENT_SECRET"),
     domain,
-    logoutUri: `${appBaseUrl}/`,
-    redirectUri: `${appBaseUrl}/api/auth/callback`,
     userPoolId: required("COGNITO_USER_POOL_ID"),
   };
 }

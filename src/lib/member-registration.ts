@@ -1,27 +1,27 @@
 import { MAX_STUDENT_NUMBER_LENGTH } from "./students.ts";
 
-export type MemberRegistrationPlan =
-  | {
-      status: "created";
-      currentOrganization: string;
-      staleOrganizationIds: string[];
-      registrationVersion: number;
-    }
-  | { status: "exists" };
-
 export type MemberRegistrationInput = {
+  email: string;
   fullName: string;
   studentId: string;
-  course: string;
+  programYear: string;
   department: string;
-  organizationId: string;
-  isGuest: boolean;
 };
 
 export type MemberRegistrationInputResult =
   | { ok: true; value: MemberRegistrationInput }
-  | { ok: false; reason: "invalid" | "student-number-too-long" };
+  | {
+      ok: false;
+      reason: "invalid" | "student-number-too-long" | "invalid-email";
+    };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Parses and normalizes the attendee registration profile. Email and password
+ * are handled by the Cognito sign-up call; the remaining fields are persisted
+ * to DynamoDB. The email doubles as the Cognito username and the member key.
+ */
 export function parseMemberRegistrationInput(
   input: unknown,
 ): MemberRegistrationInputResult {
@@ -30,84 +30,58 @@ export function parseMemberRegistrationInput(
   }
 
   const record = input as Record<string, unknown>;
+  const email =
+    typeof record.email === "string"
+      ? record.email.trim().toLocaleLowerCase("en-US")
+      : "";
   const fullName =
     typeof record.full_name === "string" ? record.full_name.trim() : "";
   const studentId =
     typeof record.student_id === "string" ? record.student_id.trim() : "";
-  const course =
-    typeof record.course === "string" ? record.course.trim() : "";
+  const programYear =
+    typeof record.program_year === "string"
+      ? record.program_year.trim()
+      : (typeof record.course === "string" ? record.course.trim() : "");
   const department =
     typeof record.department === "string" ? record.department.trim() : "";
-  const hasOrganizationSelection =
-    Object.prototype.hasOwnProperty.call(record, "organization_id") &&
-    (record.organization_id === null ||
-      typeof record.organization_id === "string");
-  const organizationId =
-    typeof record.organization_id === "string"
-      ? record.organization_id.trim()
-      : "";
-  const isGuest = record.is_guest === true;
 
-  if (isGuest) {
-    // Guests get a server-generated UUID as their id, so the student-number
-    // length rule does not apply and the submitted student_id, course, and
-    // department values are ignored. A real organization is mandatory.
-    if (!fullName || !organizationId) {
-      return { ok: false, reason: "invalid" };
-    }
-
-    return {
-      ok: true,
-      value: {
-        fullName,
-        studentId: "",
-        course: "",
-        department: "",
-        organizationId,
-        isGuest: true,
-      },
-    };
+  if (!email || !EMAIL_PATTERN.test(email)) {
+    return { ok: false, reason: "invalid-email" };
   }
 
   if (studentId.length > MAX_STUDENT_NUMBER_LENGTH) {
     return { ok: false, reason: "student-number-too-long" };
   }
 
-  if (
-    !fullName ||
-    !studentId ||
-    !course ||
-    !department ||
-    !hasOrganizationSelection
-  ) {
+  if (!fullName || !studentId || !programYear) {
     return { ok: false, reason: "invalid" };
   }
 
   return {
     ok: true,
-    value: {
-      fullName,
-      studentId,
-      course,
-      department,
-      organizationId,
-      isGuest: false,
-    },
+    value: { email, fullName, studentId, programYear, department },
   };
 }
 
-export function planMemberRegistration(
-  existingRegistrationVersion: number | null,
-  selectedOrganizationId: string,
-): MemberRegistrationPlan {
-  if (existingRegistrationVersion !== null) {
-    return { status: "exists" };
-  }
+export const PASSWORD_MIN_LENGTH = 8;
 
-  return {
-    status: "created",
-    currentOrganization: selectedOrganizationId.trim(),
-    staleOrganizationIds: [],
-    registrationVersion: 1,
-  };
+export type PasswordRule = { label: string; met: boolean };
+
+/**
+ * Standard Amazon Cognito password policy: at least 8 characters and, by
+ * default, a mix of uppercase, lowercase, numeric, and non-alphanumeric
+ * characters. Used to drive the live checklist in the register modal.
+ */
+export function passwordRules(password: string): PasswordRule[] {
+  return [
+    { label: `At least ${PASSWORD_MIN_LENGTH} characters`, met: password.length >= PASSWORD_MIN_LENGTH },
+    { label: "One uppercase letter", met: /[A-Z]/.test(password) },
+    { label: "One lowercase letter", met: /[a-z]/.test(password) },
+    { label: "One number", met: /[0-9]/.test(password) },
+    { label: "One special character", met: /[^A-Za-z0-9]/.test(password) },
+  ];
+}
+
+export function isPasswordStrong(password: string): boolean {
+  return passwordRules(password).every((rule) => rule.met);
 }

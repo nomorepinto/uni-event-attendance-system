@@ -1,6 +1,19 @@
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
+import {
+  AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
+  CognitoIdentityProviderClient,
+  ConfirmForgotPasswordCommand,
+  ConfirmSignUpCommand,
+  ForgotPasswordCommand,
+  InitiateAuthCommand,
+  ResendConfirmationCodeCommand,
+  RespondToAuthChallengeCommand,
+  SignUpCommand,
+  type AttributeType,
+} from "@aws-sdk/client-cognito-identity-provider";
 import { getCognitoConfig } from "@/lib/auth/config";
 
 export type CognitoTokenSet = {
@@ -9,85 +22,272 @@ export type CognitoTokenSet = {
   refreshToken?: string;
 };
 
-type TokenEndpointResponse = {
-  access_token?: string;
-  error?: string;
-  error_description?: string;
-  id_token?: string;
-  refresh_token?: string;
-};
+export type LoginResult =
+  | { status: "success"; tokens: CognitoTokenSet }
+  | { status: "new_password"; session: string };
 
-export function createRandomValue(): string {
-  return randomBytes(32).toString("base64url");
+/**
+ * Normalises the many Cognito service exception names into a stable, small
+ * set the API routes can turn into friendly messages.
+ */
+export class CognitoError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message?: string) {
+    super(message ?? code);
+    this.name = "CognitoError";
+    this.code = code;
+  }
 }
 
-export function createPkce(): { challenge: string; verifier: string } {
-  const verifier = createRandomValue();
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { challenge, verifier };
+let client: CognitoIdentityProviderClient | undefined;
+
+function getClient(): CognitoIdentityProviderClient {
+  if (!client) {
+    const region = process.env.AWS_REGION?.trim();
+    if (!region) {
+      throw new CognitoError("config", "AWS_REGION environment variable is not set");
+    }
+    client = new CognitoIdentityProviderClient({ region });
+  }
+
+  return client;
 }
 
-export function getAuthorizeUrl(input: {
-  challenge: string;
-  nonce: string;
-  state: string;
-}): string {
+function secretHash(username: string): string {
   const config = getCognitoConfig();
-  const url = new URL(`https://${config.domain}/oauth2/authorize`);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", config.clientId);
-  url.searchParams.set("redirect_uri", config.redirectUri);
-  url.searchParams.set("scope", "openid email");
-  url.searchParams.set("code_challenge", input.challenge);
-  url.searchParams.set("code_challenge_method", "S256");
-  url.searchParams.set("state", input.state);
-  url.searchParams.set("nonce", input.nonce);
-  return url.toString();
+  return createHmac("sha256", config.clientSecret)
+    .update(`${username}${config.clientId}`)
+    .digest("base64");
 }
 
-export function getLogoutUrl(): string {
+function rethrow(error: unknown): never {
+  const name =
+    typeof error === "object" && error !== null && "name" in error
+      ? String((error as { name: unknown }).name)
+      : "Generic";
+  throw new CognitoError(name);
+}
+
+function readTokens(
+  auth:
+    | {
+        AccessToken?: string;
+        IdToken?: string;
+        RefreshToken?: string;
+      }
+    | undefined,
+): CognitoTokenSet {
+  if (!auth?.AccessToken) {
+    throw new CognitoError("Generic");
+  }
+
+  return {
+    accessToken: auth.AccessToken,
+    idToken: auth.IdToken,
+    refreshToken: auth.RefreshToken,
+  };
+}
+
+export async function signUpAttendee(profile: {
+  email: string;
+  password: string;
+  fullName: string;
+}): Promise<{ userSub: string; confirmationNeeded: boolean }> {
   const config = getCognitoConfig();
-  const url = new URL(`https://${config.domain}/logout`);
-  url.searchParams.set("client_id", config.clientId);
-  url.searchParams.set("logout_uri", config.logoutUri);
-  return url.toString();
+  const attributes: AttributeType[] = [
+    { Name: "email", Value: profile.email },
+    { Name: "name", Value: profile.fullName },
+  ];
+
+  try {
+    const response = await getClient().send(
+      new SignUpCommand({
+        ClientId: config.clientId,
+        SecretHash: secretHash(profile.email),
+        Username: profile.email,
+        Password: profile.password,
+        UserAttributes: attributes,
+      }),
+    );
+
+    return {
+      userSub: response.UserSub ?? "",
+      // Cognito returns UserConfirmed only when auto-verification applies; a
+      // missing/false value means the user must confirm before signing in.
+      confirmationNeeded: response.UserConfirmed !== true,
+    };
+  } catch (error) {
+    rethrow(error);
+  }
 }
 
-export function safeReturnPath(value: string | null | undefined): string {
-  if (
-    !value ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.includes("\\")
-  ) {
-    return "/scanner";
-  }
+export async function confirmSignUp(email: string, code: string): Promise<void> {
+  const config = getCognitoConfig();
 
-  if (value === "/scanner" || value.startsWith("/scanner/")) {
-    return value;
+  try {
+    await getClient().send(
+      new ConfirmSignUpCommand({
+        ClientId: config.clientId,
+        SecretHash: secretHash(email),
+        Username: email,
+        ConfirmationCode: code,
+      }),
+    );
+  } catch (error) {
+    rethrow(error);
   }
-
-  if (value === "/addevent" || value.startsWith("/addevent/")) {
-    return value;
-  }
-
-  if (value === "/organizations" || value.startsWith("/organizations/")) {
-    return value;
-  }
-
-  return "/scanner";
 }
 
-export async function exchangeAuthorizationCode(
-  code: string,
-  verifier: string,
-): Promise<CognitoTokenSet> {
-  return requestTokens({
-    code,
-    code_verifier: verifier,
-    grant_type: "authorization_code",
-    redirect_uri: getCognitoConfig().redirectUri,
-  });
+export async function resendConfirmationCode(email: string): Promise<void> {
+  const config = getCognitoConfig();
+
+  try {
+    await getClient().send(
+      new ResendConfirmationCodeCommand({
+        ClientId: config.clientId,
+        SecretHash: secretHash(email),
+        Username: email,
+      }),
+    );
+  } catch (error) {
+    rethrow(error);
+  }
+}
+
+export async function login(email: string, password: string): Promise<LoginResult> {
+  const config = getCognitoConfig();
+
+  try {
+    const response = await getClient().send(
+      new InitiateAuthCommand({
+        AuthFlow: "USER_PASSWORD_AUTH",
+        ClientId: config.clientId,
+        AuthParameters: {
+          USERNAME: email,
+          PASSWORD: password,
+          SECRET_HASH: secretHash(email),
+        },
+      }),
+    );
+
+    if (response.ChallengeName === "NEW_PASSWORD_REQUIRED") {
+      return { status: "new_password", session: response.Session ?? "" };
+    }
+
+    return { status: "success", tokens: readTokens(response.AuthenticationResult) };
+  } catch (error) {
+    rethrow(error);
+  }
+}
+
+export async function completeNewPassword(input: {
+  email: string;
+  newPassword: string;
+  session: string;
+}): Promise<CognitoTokenSet> {
+  const config = getCognitoConfig();
+
+  try {
+    const response = await getClient().send(
+      new RespondToAuthChallengeCommand({
+        ClientId: config.clientId,
+        ChallengeName: "NEW_PASSWORD_REQUIRED",
+        Session: input.session,
+        ChallengeResponses: {
+          USERNAME: input.email,
+          NEW_PASSWORD: input.newPassword,
+          SECRET_HASH: secretHash(input.email),
+        },
+      }),
+    );
+
+    return readTokens(response.AuthenticationResult);
+  } catch (error) {
+    rethrow(error);
+  }
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  const config = getCognitoConfig();
+
+  try {
+    await getClient().send(
+      new ForgotPasswordCommand({
+        ClientId: config.clientId,
+        SecretHash: secretHash(email),
+        Username: email,
+      }),
+    );
+  } catch (error) {
+    rethrow(error);
+  }
+}
+
+export async function confirmForgotPassword(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}): Promise<void> {
+  const config = getCognitoConfig();
+
+  try {
+    await getClient().send(
+      new ConfirmForgotPasswordCommand({
+        ClientId: config.clientId,
+        SecretHash: secretHash(input.email),
+        Username: input.email,
+        ConfirmationCode: input.code,
+        Password: input.newPassword,
+      }),
+    );
+  } catch (error) {
+    rethrow(error);
+  }
+}
+
+/**
+ * Confirms that an email maps to an enabled Cognito user that belongs to the
+ * admin group, so super-admins can only assign organizations to real org
+ * accounts. Returns the normalized email on success, or a CognitoError.
+ */
+export async function verifyAdminAccount(email: string): Promise<string> {
+  const config = getCognitoConfig();
+  const username = email.trim().toLowerCase();
+
+  try {
+    await getClient().send(
+      new AdminGetUserCommand({
+        UserPoolId: config.userPoolId,
+        Username: username,
+      }),
+    );
+
+    const groups = await getClient().send(
+      new AdminListGroupsForUserCommand({
+        UserPoolId: config.userPoolId,
+        Username: username,
+      }),
+    );
+
+    const groupNames = (groups.Groups ?? [])
+      .map((group) => group.GroupName)
+      .filter((name): name is string => typeof name === "string");
+
+    if (!groupNames.includes(config.adminGroup)) {
+      throw new CognitoError(
+        "NotInAdminGroup",
+        "That account is not a member of the organization admin group.",
+      );
+    }
+
+    return username;
+  } catch (error) {
+    if (error instanceof CognitoError) {
+      throw error;
+    }
+    rethrow(error);
+  }
 }
 
 export async function refreshAccessToken(
@@ -117,6 +317,14 @@ export async function revokeRefreshToken(refreshToken: string): Promise<void> {
     throw new Error(`Cognito revoke failed with status ${response.status}`);
   }
 }
+
+type TokenEndpointResponse = {
+  access_token?: string;
+  error?: string;
+  error_description?: string;
+  id_token?: string;
+  refresh_token?: string;
+};
 
 async function requestTokens(
   body: Record<string, string>,
@@ -151,4 +359,37 @@ function tokenRequestHeaders(
     Authorization: `Basic ${basic}`,
     "Content-Type": "application/x-www-form-urlencoded",
   };
+}
+
+/** Maps a CognitoError code to a short, user-facing message. */
+export function cognitoErrorMessage(code: string): string {
+  switch (code) {
+    case "UsernameExistsException":
+      return "An account with that email already exists. Try logging in instead.";
+    case "InvalidPasswordException":
+      return "Password is too weak. Use at least 8 characters with upper and lower case, a number, and a special character.";
+    case "InvalidParameterException":
+      return "One of the entered values is invalid. Please review and try again.";
+    case "UserNotFoundException":
+      return "No account was found with that email.";
+    case "NotAuthorizedException":
+      return "Incorrect email or password.";
+    case "UserNotConfirmedException":
+      return "Please confirm your email address before signing in.";
+    case "PasswordResetRequiredException":
+      return "Your password must be reset before signing in.";
+    case "ExpiredCodeException":
+      return "That confirmation code has expired. Request a new one.";
+    case "CodeMismatchException":
+      return "That confirmation code is incorrect. Please try again.";
+    case "TooManyFailedAttemptsException":
+    case "TooManyRequestsException":
+      return "Too many attempts. Please wait a moment and try again.";
+    case "LimitExceededException":
+      return "Too many requests. Please try again shortly.";
+    case "NotInAdminGroup":
+      return "That account is not a member of the organization admin group.";
+    default:
+      return "Something went wrong with your request. Please try again.";
+  }
 }
