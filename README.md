@@ -1,126 +1,164 @@
 # Arcus Attendance
 
-Arcus Attendance records check-in for AWS Student Builder Group events.
-The scanner reads a member QR code. The server then queries AWS DynamoDB for that member.
-The scanner page can also create a PDF of the local attendance list.
+Arcus Attendance runs check-in for AWS Student Builder Group events.
+Members register and get a QR code that encodes their student number.
+An admin scans that QR code, and the server reads and writes the member, event, and attendance records in AWS DynamoDB.
 
-The npm package name is `scan-to-pdf`.
+The npm package name is `scan-to-pdf`. The name is historical; the app no longer exports PDFs.
 
 ## Pages
 
-- `/` — Student registration form. The browser keeps this form data for the tab session.
-- `/addevent` — Event create form. Event records stay in the browser.
-- `/scanner` — QR scan, member check, event select, and PDF export.
+Registration and retrieval are public. Scanner and admin pages require a signed-in Cognito account.
 
-## How the app queries DynamoDB
+- `/` — Student registration. On success the page shows the member QR code.
+- `/retrieve` — Look up a registration by student number and re-display its QR code. Also used to update a member's organization.
+- `/scanner` — Admin only. QR scan, member lookup, event select, and live attendance log (check-in and check-out).
+- `/addevent` — Super-admin only. Create an event tied to an organization.
+- `/organizations` — Super-admin only. Import and manage the organization registry from CSV.
+- `/forbidden` — Shown when a signed-in account is not in the required admin group.
+
+## Authentication
+
+Sign-in uses Amazon Cognito (Hosted UI) with the authorization code grant and PKCE.
+The browser never sees the client secret.
+
+- `/api/auth/login` redirects to the Cognito hosted login page.
+- `/api/auth/callback` exchanges the code for tokens and stores them in HTTP-only cookies.
+- `/api/auth/refresh` renews the access token from the refresh token.
+- `/api/auth/logout` clears the cookies and signs out at Cognito.
+
+Access is role-based. Cognito groups decide what an account can reach.
+
+- The admin group can open `/scanner` and call the admin APIs.
+- The super-admin group (default name `super-admin`) can also open `/addevent` and `/organizations`.
+- Super-admin is a superset of admin; an existing admin login is unaffected.
+
+Organization is a data attribute on events and members, not a security boundary. Any admin can run events for any organization.
+
+These environment variables configure authentication. Copy `.env.example` to `.env` and enter values.
+
+- `COGNITO_USER_POOL_ID`
+- `COGNITO_CLIENT_ID`
+- `COGNITO_CLIENT_SECRET`
+- `COGNITO_DOMAIN` — the hosted login host only, e.g. `my-app.auth.ap-southeast-1.amazoncognito.com`
+- `COGNITO_ADMIN_GROUP` — the group allowed on `/scanner`
+- `COGNITO_SUPER_ADMIN_GROUP` — the group with full admin access (defaults to `super-admin`)
+- `APP_BASE_URL` — e.g. `http://localhost:3000`
+
+Register these exact URLs on the Cognito app client:
+
+- Allowed callback URL: `{APP_BASE_URL}/api/auth/callback`
+- Allowed sign-out URL: `{APP_BASE_URL}/`
+
+## How the app reaches DynamoDB
 
 The browser does not connect to DynamoDB.
-The scanner sends the QR UUID to `GET /api/member?uuid=...`.
-The Next.js route `src/app/api/member/route.ts` queries the table.
+Pages and admin components call the Next.js routes under `src/app/api/`.
+Those routes run on the server and read or write the table.
 
-The server creates `DynamoDBClient` with an empty config object.
+The server creates `DynamoDBClient` with an empty config object (`src/lib/dynamodb/client.ts`).
 The AWS SDK then reads credentials from the process environment.
 
-These environment variables are required. Copy `.env.example` to `.env` and enter values.
+These environment variables are required.
 
 - `AWS_REGION`
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `DYNAMODB_TABLE_NAME`
 
-The route queries `PK = MEMBER#<uuid>`.
-If that query returns no item, the route queries `PK = <uuid>`.
-The route returns the first matching item.
+### API routes
 
-The app does not write Event, Member, or Attendance items to DynamoDB.
-The structures below describe the table items that the stores map to.
+- `POST /api/forms` — register a member (writes the member and organization-membership items).
+- `GET /api/retrieve?student_id=...` — look up a registration and its organizations.
+- `GET /api/member?student_id=...` — read a member during scanning. Admin only.
+- `PATCH /api/member` — update a member's current organization or add organizations. Admin only.
+- `POST /api/checkin` — record a check-in or a check-out. Admin only.
+- `GET`/`POST /api/events` — list events (optionally by organization) or create one. Admin only.
+- `GET`/`DELETE /api/events/[eventId]` — read or delete one event. `GET /api/events/[eventId]/checkins` lists its attendance log. Admin only.
+- `GET`/`POST /api/organizations` — list the registry or import organizations from CSV. POST is admin only.
 
 ## DynamoDB data structure
 
 The app uses one table. Each item has a composite key.
 
 - **PK** (partition key) groups related items.
-- **SK** (sort key) identifies one item in that group.
-
-### Organization registry deployment
-
-Organization dropdowns query a global secondary index named `GSI4`. Configure
-the index with `GSI4PK` as its partition key and `GSI4SK` as its sort key.
-Use an `ALL` projection, or an `INCLUDE` projection containing `org_name` and
-`normalized_org_name`.
-Existing organization items must be backfilled with `GSI4PK`, `GSI4SK`,
-`organization_id`, and `normalized_org_name` before switching to the
-DynamoDB-backed registry. The `/organizations` admin page can then create or
-update organizations from CSV files. The optional second CSV column is the
-organization UUID; one is generated for new organizations when omitted.
+- **SK** (sort key) identifies one item within that group.
 
 The prefix before `#` marks the item type. Example: `MEMBER#` or `EVENT#`.
+Key helpers live in `src/store/dynamodb-keys.ts`.
+
+The app reads and writes all four item types below.
 
 ### Member item
 
-The scanner reads this item from DynamoDB.
-The registration form maps to this item. The app does not write the item yet.
+The registration form writes this item; the scanner reads it.
+The QR code encodes the student number, which is the key.
 
-| Attribute | Type | Meaning |
-| --- | --- | --- |
-| `PK` | string | `MEMBER#(uuid)`. The UUID comes from the member QR code. |
-| `SK` | string | Same value as `PK`. |
-| `uuid` | string | The member UUID without a required prefix. |
-| `full_name` | string | Member name. The form field `studentName` maps to this. |
-| `student_id` | string | Student number. The form field `studentNumber` maps to this. |
-| `course` | string | Program and year. The form field `programYear` maps to this. |
-| `department` | string | School or department. The form field `department` maps to this. |
-| `student_email` | string, optional | Member email. The current form does not collect this. |
-| `role` | string, optional | Member role. The current form does not collect this. |
-| `year` | string or number, optional | Year level. The form may send this inside `course` instead. |
+- `PK` / `SK`: `MEMBER#(student_id)`
+- `full_name`, `student_id`, `course`, `department`
+- `current_organization`: the organization UUID the member belongs to
+- `registration_version`: set on creation; a second registration for the same student number is rejected
 
-The registration form does not create the UUID or the `MEMBER#` keys yet.
+The student number has a maximum length (`src/lib/students.ts`), enforced on both register and retrieve.
+
+### Organization membership item
+
+Written with the member when it joins an organization, so a member can belong to several (up to `MAX_MEMBER_ORGANIZATIONS`).
+
+- `PK`: `ORGANIZATION#(uuid)`
+- `SK`: `MEMBER#(student_id)`
+- `organization_id`, `student_id`
+
+### Organization item
+
+The registry behind the organization dropdowns. The `/organizations` page creates or updates these from CSV; the optional second CSV column is the organization UUID (one is generated when omitted).
+
+- `PK` / `SK`: `ORGANIZATION#(uuid)`
+- `organization_id`, `org_name`, `normalized_org_name`
+
+Dropdowns query a global secondary index named `GSI4`. Configure the index with `GSI4PK` as its partition key and `GSI4SK` as its sort key. Use an `ALL` projection, or an `INCLUDE` projection containing `org_name` and `normalized_org_name`.
+Existing organization items must be backfilled with `GSI4PK`, `GSI4SK`, `organization_id`, and `normalized_org_name` before switching to the DynamoDB-backed registry. Helper scripts live in `scripts/`.
 
 ### Event item
 
-The add-event page creates this shape in the browser.
-The app does not write this item to DynamoDB.
+The `/addevent` page writes this item; the scanner selects from it.
 
-| Attribute | Type | Meaning |
-| --- | --- | --- |
-| `PK` | string | `EVENT#(timestamp)`. The timestamp is the create time in milliseconds. |
-| `SK` | string | Same value as `PK`. |
-| `Name` | string | Event name. |
-| `Description` | string | Event description. |
-
-The scanner page selects one event from this list. That selection is the event for the scan session.
+- `PK` / `SK`: `EVENT#(uuid)`
+- `name`, `description`
+- `GSI1PK` = `EVENT`, `GSI1SK` = create time in milliseconds (events ordered by time)
+- `GSI3PK` = `ORGANIZATION`, `GSI3SK` = `ORGANIZATION#(uuid)` (events filtered by organization)
 
 ### Attendance item
 
-The scanner keeps attendance history in memory.
-The app does not write this item to DynamoDB.
+The scanner writes this item on check-in and updates it on check-out. One item ties one member to one event.
 
-| Attribute | Type | Meaning |
-| --- | --- | --- |
-| `PK` | string | `EVENT#(timestamp)` of the selected event. |
-| `SK` | string | `MEMBER#(uuid)` of the scanned member. |
-| `scannedAt` | string | Local time of the scan, for display. |
-| `timestamp` | number | Scan time in milliseconds. |
+- `PK`: `EVENT#(uuid)` of the selected event
+- `SK`: `MEMBER#(student_id)` of the scanned member
+- `full_name`, `student_id`, `course`, `department`, `member_organization`, `current_organization`
+- `scannedAt` (display time), `timestamp` (milliseconds), `leftAt` (set on check-out)
 
-This key pair ties one member check-in to one event.
+A check-in for a member who is not part of the event's organization is rejected, as is a duplicate check-in.
 
 ## Local stores
 
-Zustand holds data that the app does not write to DynamoDB.
+Zustand stores (`src/store/`) hold data the app does not persist to DynamoDB.
 
-- Events stay in `localStorage` under `arcus-events`.
-- Student form data stays in `sessionStorage` under `arcus-student-form`.
-- Attendance history stays in memory. A full page load clears it.
+- `useEventsStore` keeps the event list fetched from the server. Only the selected event and organization persist, in `localStorage` under `arcus-events-v2`.
+- `useAttendanceStore` keeps the live attendance log in memory. A full page load clears it; records are backed by the server.
+- `useStudentFormStore` builds the registration payload in memory.
+- `useOrganizationsStore` caches the organization list fetched from the server.
 
 ## Tech stack
 
 - **App framework:** Next.js 16, React 19, TypeScript
-- **UI:** Tailwind CSS v4, coss UI on Base UI
+- **UI:** Tailwind CSS v4, coss UI on Base UI (`src/components/ui/`)
 - **QR scan:** `html5-qrcode` (camera), `qr-scanner` (image file)
-- **Database:** AWS DynamoDB, query only
-- **PDF:** `pdf-lib` creates a new attendance PDF. The app does not fill a static template file.
+- **QR generate:** `qrcode`
+- **Database:** AWS DynamoDB (`@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`), read and write
+- **Auth:** Amazon Cognito via `aws-jwt-verify`
+- **CSV import:** `csv-parse`
 - **Client state:** Zustand
-- **Icons and download:** `lucide-react`, `file-saver`
+- **Icons:** `lucide-react`
 
 ## Project structure
 
@@ -129,16 +167,29 @@ arcus-attendance-system/
 ├── .env.example
 ├── public/
 │   └── test-qrs/                 # Sample QR images
+├── scripts/                      # DynamoDB backfill / insert helpers
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx              # Registration (`/`)
-│   │   ├── addevent/page.tsx     # Add event (`/addevent`)
+│   │   ├── retrieve/page.tsx     # Retrieve QR (`/retrieve`)
 │   │   ├── scanner/page.tsx      # Scanner (`/scanner`)
-│   │   └── api/member/route.ts   # DynamoDB member query
-│   ├── components/               # Pages, scanner, forms, header
-│   ├── store/                    # Zustand stores
-│   ├── lib/                      # Shared helpers
-│   └── utils/pdfFiller.ts        # Attendance PDF create logic
+│   │   ├── addevent/page.tsx     # Add event (`/addevent`)
+│   │   ├── organizations/page.tsx # Organization registry (`/organizations`)
+│   │   ├── forbidden/page.tsx    # Access denied (`/forbidden`)
+│   │   └── api/
+│   │       ├── auth/             # login, callback, refresh, logout
+│   │       ├── forms/            # register member
+│   │       ├── retrieve/         # look up registration
+│   │       ├── member/           # read / update member
+│   │       ├── checkin/          # check-in and check-out
+│   │       ├── events/           # list, create, read, delete, checkins
+│   │       └── organizations/    # list and import organizations
+│   ├── components/               # Pages, scanner, forms, header, UI primitives
+│   ├── hooks/                    # use-qr-code, use-media-query
+│   ├── store/                    # Zustand stores and DynamoDB key helpers
+│   └── lib/
+│       ├── auth/                 # Cognito config, session, token verification
+│       └── dynamodb/             # client, members, events, attendance, organizations
 ├── package.json
 └── tsconfig.json
 ```
@@ -146,7 +197,7 @@ arcus-attendance-system/
 ## Run the app
 
 1. Copy `.env.example` to `.env`.
-2. Enter the AWS region, access keys, and table name.
+2. Enter the AWS region, access keys, table name, and Cognito settings.
 3. Install the packages.
 
 ```bash
@@ -162,3 +213,11 @@ npm run dev
 5. Open [http://localhost:3000](http://localhost:3000) in a browser.
 
 Edit files under `src/`. The development server reloads the app.
+
+## Scripts
+
+- `npm run dev` — start the development server.
+- `npm run build` — create a production build.
+- `npm run start` — serve the production build.
+- `npm run lint` — run ESLint.
+- `npm test` — run the unit tests (`merge-events`, `organization-csv`, `member-registration`).
