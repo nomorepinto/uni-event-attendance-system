@@ -7,8 +7,8 @@ import { getMember } from "@/lib/dynamodb/members";
 import { listOrganizations } from "@/lib/dynamodb/organizations";
 import { CompleteProfile } from "@/components/CompleteProfile";
 
-const EVENT_TITLE = "Paskong Arcus: A Night of OPM";
-const EVENT_DATE = "Friday, December 19, 2026 · 6:00 PM";
+const EVENT_TITLE = "Paskong Mapúan 2026";
+const EVENT_DATE = "Monday, December 14, 2026 · 6:00 PM";
 const EVENT_VENUE = "MMDA University Gymnasium";
 
 /**
@@ -65,7 +65,7 @@ export async function AttendeeTicket({
             className="w-full"
             render={
               <a
-                download={`paskong-arcus-ticket-${username}.png`}
+                download={`paskong-mapuan-ticket-${username}.png`}
                 href={qrDataUrl}
               />
             }

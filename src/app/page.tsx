@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
-const LANDING_SUBTITLE = "Paskong Arcus: A Night of OPM · Dec 19, 2026";
+const LANDING_SUBTITLE = "Paskong Mapúan 2026 · Dec 14, 2026";
 
 export default async function HomePage() {
   const session = await getSession();
