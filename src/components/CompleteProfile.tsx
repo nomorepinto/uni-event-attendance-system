@@ -26,6 +26,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { departmentCampuses } from "@/lib/departments";
+import {
+  EXAMPLE_FULL_NAME_PLACEHOLDER,
+  EXAMPLE_PROGRAM_YEAR_PLACEHOLDER,
+  EXAMPLE_STUDENT_NUMBER_PLACEHOLDER,
+} from "@/lib/auth-examples";
 import { MAX_STUDENT_NUMBER_LENGTH } from "@/lib/students";
 import {
   apiErrorMessage,
@@ -106,7 +111,7 @@ export function CompleteProfile({ email }: { email: string }) {
               <Input
                 autoComplete="name"
                 name="full_name"
-                placeholder="Example: Juan Dela Cruz"
+                placeholder={EXAMPLE_FULL_NAME_PLACEHOLDER}
                 required
               />
               <FieldError>Enter your full name.</FieldError>
@@ -117,7 +122,7 @@ export function CompleteProfile({ email }: { email: string }) {
                 inputMode="numeric"
                 maxLength={MAX_STUDENT_NUMBER_LENGTH}
                 name="student_id"
-                placeholder="Example: 2021100123"
+                placeholder={EXAMPLE_STUDENT_NUMBER_PLACEHOLDER}
                 required
                 type="text"
               />
@@ -130,7 +135,7 @@ export function CompleteProfile({ email }: { email: string }) {
               <FieldLabel>Program year</FieldLabel>
               <Input
                 name="program_year"
-                placeholder="Example: CS - 3"
+                placeholder={EXAMPLE_PROGRAM_YEAR_PLACEHOLDER}
                 required
               />
               <FieldError>Enter your program and year level.</FieldError>
