@@ -44,6 +44,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (parsed.reason === "non-mapua-email") {
+      return NextResponse.json(
+        {
+          error:
+            "Please register with your Mapúa email (@mymail.mapua.edu.ph or @mapua.edu.ph).",
+        },
+        { status: 400 },
+      );
+    }
+
     return NextResponse.json(
       { error: "Please complete all required fields." },
       { status: 400 },

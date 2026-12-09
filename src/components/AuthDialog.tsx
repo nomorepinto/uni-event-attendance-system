@@ -444,7 +444,7 @@ export function AuthDialog({
                   <FieldLabel>Program year</FieldLabel>
                   <Input
                     name="program_year"
-                    placeholder="Example: BS Information Technology – 3rd Year"
+                    placeholder="Example: CS - 3"
                     required
                   />
                   <FieldError>Enter your program and year level.</FieldError>
@@ -654,7 +654,7 @@ function EmailField({
         autoComplete="email"
         name="email"
         onChange={(event) => onChange(event.target.value)}
-        placeholder="juan.delacruz@mmdc.mcl.edu.ph"
+        placeholder="juan.delacruz@mymail.mapua.edu.ph"
         required
         type="email"
         value={value}

@@ -12,10 +12,17 @@ export type MemberRegistrationInputResult =
   | { ok: true; value: MemberRegistrationInput }
   | {
       ok: false;
-      reason: "invalid" | "student-number-too-long" | "invalid-email";
+      reason:
+        | "invalid"
+        | "student-number-too-long"
+        | "invalid-email"
+        | "non-mapua-email";
     };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Only institutional Mapúa addresses may register: @mapua.edu.ph or the student
+// variant @mymail.mapua.edu.ph.
+const MAPUA_EMAIL_PATTERN = /@(mymail\.)?mapua\.edu\.ph$/;
 
 /**
  * Parses and normalizes the attendee registration profile. Email and password
@@ -47,6 +54,10 @@ export function parseMemberRegistrationInput(
 
   if (!email || !EMAIL_PATTERN.test(email)) {
     return { ok: false, reason: "invalid-email" };
+  }
+
+  if (!MAPUA_EMAIL_PATTERN.test(email)) {
+    return { ok: false, reason: "non-mapua-email" };
   }
 
   if (studentId.length > MAX_STUDENT_NUMBER_LENGTH) {

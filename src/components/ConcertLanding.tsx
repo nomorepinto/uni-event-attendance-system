@@ -357,7 +357,7 @@ Stay tuned for more announcements on the official Facebook page of the Central S
                   <li className="flex items-start gap-2" key={item}>
                     <span
                       aria-hidden
-                      className="candy-swirl mt-0.5 size-4 shrink-0 rounded-full text-candy-mint"
+                      className="candy-swirl mt-0.5 size-4 shrink-0 rounded-full text-candy-red"
                     />
                     {item}
                   </li>
@@ -373,14 +373,22 @@ Stay tuned for more announcements on the official Facebook page of the Central S
               </CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-col gap-3 text-sm">
-              {gatePolicies.map((policy) => (
-                <p key={policy.title}>
-                  <span className="font-semibold text-foreground">
-                    {policy.title}
-                  </span>{" "}
-                  — {policy.detail}
-                </p>
-              ))}
+              <ul className="flex flex-col gap-3">
+                {gatePolicies.map((policy) => (
+                  <li className="flex items-start gap-2" key={policy.title}>
+                    <span
+                      aria-hidden
+                      className="candy-swirl mt-0.5 size-4 shrink-0 rounded-full text-candy-pink"
+                    />
+                    <span>
+                      <span className="font-semibold text-foreground">
+                        {policy.title}
+                      </span>{" "}
+                      — {policy.detail}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </CardPanel>
           </Card>
         </section>

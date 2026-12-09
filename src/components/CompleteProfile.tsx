@@ -130,7 +130,7 @@ export function CompleteProfile({ email }: { email: string }) {
               <FieldLabel>Program year</FieldLabel>
               <Input
                 name="program_year"
-                placeholder="Example: BS Information Technology – 3rd Year"
+                placeholder="Example: CS - 3"
                 required
               />
               <FieldError>Enter your program and year level.</FieldError>

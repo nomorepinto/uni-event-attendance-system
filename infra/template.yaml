@@ -27,6 +27,18 @@ Parameters:
     Default: 5
     MinValue: 1
     MaxValue: 10
+  UseReservedConcurrency:
+    Type: String
+    Default: "No"
+    AllowedValues: ["Yes", "No"]
+    Description: >
+      Apply ReservedConcurrentExecutions as the Cognito throttle cap. Set to No
+      when the region's Lambda concurrency quota is too small to reserve (Lambda
+      requires >=10 unreserved after the reservation). With No, the consumer is
+      bounded only by the account's own concurrency limit.
+
+Conditions:
+  ApplyReservedConcurrency: !Equals [!Ref UseReservedConcurrency, "Yes"]
 
 Resources:
   CognitoActionDLQ:
@@ -36,7 +48,7 @@ Resources:
       FifoQueue: true
       ContentBasedDeduplication: true
       # Longest retention so a poisoned message can be inspected and replayed.
-      MessageRetentionPeriodSeconds: 1209600
+      MessageRetentionPeriod: 1209600
 
   CognitoActionQueue:
     Type: AWS::SQS::Queue
@@ -45,7 +57,7 @@ Resources:
       FifoQueue: true
       ContentBasedDeduplication: true
       # Absorbs the burst; a message that is never consumed simply expires.
-      MessageRetentionPeriodSeconds: 3600
+      MessageRetentionPeriod: 3600
       # Must exceed the consumer timeout so an in-flight message isn't redelivered.
       VisibilityTimeout: 90
       RedrivePolicy:
@@ -65,7 +77,7 @@ Resources:
       Runtime: nodejs20.x
       Timeout: 30
       MemorySize: 256
-      ReservedConcurrentExecutions: !Ref ReservedConcurrency
+      ReservedConcurrentExecutions: !If [ApplyReservedConcurrency, !Ref ReservedConcurrency, !Ref "AWS::NoValue"]
       Environment:
         Variables:
           COGNITO_CLIENT_ID: !Ref CognitoClientId
@@ -87,7 +99,8 @@ Resources:
           Properties:
             Queue: !GetAtt CognitoActionQueue.Arn
             BatchSize: !Ref BatchSize
-            FunctionResponseType: ReportBatchItemFailures
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
 
 Outputs:
   CognitoActionQueueUrl:

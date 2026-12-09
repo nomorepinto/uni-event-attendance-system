@@ -8,19 +8,19 @@ import {
 test("normalizes registration fields and lowercases the email", () => {
   assert.deepEqual(
     parseMemberRegistrationInput({
-      email: "  Juan.DelaCruz@MMDC.MCL.EDU.PH ",
+      email: "  Juan.DelaCruz@MYMAIL.MAPUA.EDU.PH ",
       full_name: " Student Name ",
       student_id: " 2024105858 ",
-      program_year: " BSIT – 3rd Year ",
+      program_year: " CS - 3 ",
       department: " SBIT ",
     }),
     {
       ok: true,
       value: {
-        email: "juan.delacruz@mmdc.mcl.edu.ph",
+        email: "juan.delacruz@mymail.mapua.edu.ph",
         fullName: "Student Name",
         studentId: "2024105858",
-        programYear: "BSIT – 3rd Year",
+        programYear: "CS - 3",
         department: "SBIT",
       },
     },
@@ -30,10 +30,10 @@ test("normalizes registration fields and lowercases the email", () => {
 test("department is optional but the other fields are required", () => {
   assert.equal(
     parseMemberRegistrationInput({
-      email: "juan@mmdc.edu.ph",
+      email: "juan@mymail.mapua.edu.ph",
       full_name: "Student Name",
       student_id: "2024105858",
-      program_year: "BSIT – 3rd Year",
+      program_year: "CS - 3",
     }).ok,
     true,
   );
@@ -41,10 +41,10 @@ test("department is optional but the other fields are required", () => {
   for (const missing of ["email", "full_name", "student_id", "program_year"]) {
     assert.deepEqual(
       parseMemberRegistrationInput({
-        email: "juan@mmdc.edu.ph",
+        email: "juan@mymail.mapua.edu.ph",
         full_name: "Student Name",
         student_id: "2024105858",
-        program_year: "BSIT – 3rd Year",
+        program_year: "CS - 3",
         [missing]: "",
       }),
       { ok: false, reason: missing === "email" ? "invalid-email" : "invalid" },
@@ -55,10 +55,10 @@ test("department is optional but the other fields are required", () => {
 test("rejects an over-long student number", () => {
   assert.deepEqual(
     parseMemberRegistrationInput({
-      email: "juan@mmdc.edu.ph",
+      email: "juan@mymail.mapua.edu.ph",
       full_name: "Student Name",
       student_id: "12345678901",
-      program_year: "BSIT – 3rd Year",
+      program_year: "CS - 3",
     }),
     { ok: false, reason: "student-number-too-long" },
   );
@@ -73,6 +73,29 @@ test("rejects a malformed email", () => {
       program_year: "BSIT – 3rd Year",
     }),
     { ok: false, reason: "invalid-email" },
+  );
+});
+
+test("rejects an email outside the Mapúa domains", () => {
+  assert.deepEqual(
+    parseMemberRegistrationInput({
+      email: "juan.delacruz@gmail.com",
+      full_name: "Student Name",
+      student_id: "2024105858",
+      program_year: "CS - 3",
+    }),
+    { ok: false, reason: "non-mapua-email" },
+  );
+
+  // The staff domain @mapua.edu.ph is also accepted.
+  assert.equal(
+    parseMemberRegistrationInput({
+      email: "juan.delacruz@mapua.edu.ph",
+      full_name: "Student Name",
+      student_id: "2024105858",
+      program_year: "CS - 3",
+    }).ok,
+    true,
   );
 });
 
