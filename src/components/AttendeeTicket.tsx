@@ -8,7 +8,7 @@ import { listOrganizations } from "@/lib/dynamodb/organizations";
 import { CompleteProfile } from "@/components/CompleteProfile";
 
 const EVENT_TITLE = "Paskong Mapúan 2026";
-const EVENT_DATE = "Monday, December 14, 2026 · 6:00 PM";
+const EVENT_DATE = "Wednesday, December 16, 2026 · 6:00 PM";
 const EVENT_VENUE = "MMDA University Gymnasium";
 
 /**

@@ -20,11 +20,11 @@ import { openAuthDialog } from "@/components/auth-dialog-bus";
 
 const EVENT_TITLE = "Paskong Mapúan 2026";
 const EVENT_SUBTITLE = "Kislap ng Pagsisikap at Pag kakaisa";
-const EVENT_DATE = "Monday, December 14, 2026";
+const EVENT_DATE = "Wednesday, December 16, 2026";
 const EVENT_VENUE = "Mapúa Intramuros Gymnasium";
 const EVENT_SCHEDULE =
   "Concert registration 4:30 PM · Fireworks 6:00 PM · Concert 6:20 PM";
-const REGISTRATION_DEADLINE = "December 11, 2026";
+const REGISTRATION_DEADLINE = "December 14, 2026";
 const REENTRY_DEADLINE = "9:00 PM";
 
 // Social proof bar. Replace the numbers with the real registration count.
