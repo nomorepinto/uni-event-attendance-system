@@ -88,19 +88,19 @@ const bringList = [
 
 const steps = [
   {
-    title: "Register",
+    title: "REGISTER",
     description:
-      "Create your account with your student details — takes less than a minute.",
+      "Register using your student details. It only takes less than a minute to get started!",
   },
   {
-    title: "Verify your email",
+    title: "VERIFY YOUR EMAIL",
     description:
-      "We send a 6-digit code to confirm your account and unlock your ticket.",
+      "Check your inbox for a 6-digit verification code. Enter it to confirm your account and unlock your magical ticket!",
   },
   {
-    title: "Present your QR at the gate",
+    title: "PRESENT YOUR QR TICKET AT THE REGISTRATION BOOTH",
     description:
-      "Your ticket lives on this page. Open it, scan it at the door, and come in warm.",
+      "Your ticket is safely stored on this page. Simply open your QR code, have it scanned by our registration team, and you're all set to enter!",
   },
 ];
 
