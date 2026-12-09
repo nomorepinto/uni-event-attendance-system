@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CognitoError, forgotPassword } from "@/lib/auth/cognito";
+import {
+  enqueueForgotPassword,
+  shouldQueue,
+} from "@/lib/auth/cognito-queue";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +28,21 @@ export async function POST(request: NextRequest) {
 
   if (!email) {
     return NextResponse.json({ error: "Email is required" }, { status: 400 });
+  }
+
+  // Buffered path: the reset email is sent by the consumer at a controlled
+  // rate. The response stays identical (always success) so this endpoint
+  // cannot enumerate accounts. Falls back to the direct call on failure.
+  if (shouldQueue("forgotPassword")) {
+    try {
+      await enqueueForgotPassword(email);
+      return NextResponse.json({ success: true });
+    } catch (error) {
+      console.error(
+        "Queueing forgot-password failed; falling back to direct call:",
+        error,
+      );
+    }
   }
 
   try {

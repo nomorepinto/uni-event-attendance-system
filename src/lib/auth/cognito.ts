@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHmac } from "node:crypto";
 import {
   AdminGetUserCommand,
   AdminListGroupsForUserCommand,
@@ -15,6 +14,7 @@ import {
   type AttributeType,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { getCognitoConfig } from "@/lib/auth/config";
+import { computeSecretHash } from "@/lib/auth/secret-hash";
 
 export type CognitoTokenSet = {
   accessToken: string;
@@ -56,9 +56,7 @@ function getClient(): CognitoIdentityProviderClient {
 
 function secretHash(username: string): string {
   const config = getCognitoConfig();
-  return createHmac("sha256", config.clientSecret)
-    .update(`${username}${config.clientId}`)
-    .digest("base64");
+  return computeSecretHash(username, config.clientId, config.clientSecret);
 }
 
 function rethrow(error: unknown): never {

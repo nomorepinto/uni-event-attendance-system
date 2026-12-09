@@ -4,6 +4,10 @@ import {
   cognitoErrorMessage,
   signUpAttendee,
 } from "@/lib/auth/cognito";
+import {
+  enqueueSignUp,
+  shouldQueue,
+} from "@/lib/auth/cognito-queue";
 import { registerMember } from "@/lib/dynamodb/members";
 import {
   isPasswordStrong,
@@ -67,6 +71,32 @@ export async function POST(request: NextRequest) {
       { error: "Server configuration error: missing table configuration" },
       { status: 500 },
     );
+  }
+
+  // Buffered path: create the (idempotent) member item now, hand the Cognito
+  // sign-up to the queue, and return 202. The consumer treats
+  // UsernameExistsException as success, so no 409 is surfaced here. If the
+  // queue write fails we fall through to the direct sign-up below.
+  if (shouldQueue("signUp")) {
+    try {
+      await registerMember({
+        email,
+        fullName,
+        studentId,
+        programYear,
+        department,
+      });
+      await enqueueSignUp({ email, password, fullName });
+      return NextResponse.json(
+        { success: true, queued: true, needsConfirmation: true, email },
+        { status: 202 },
+      );
+    } catch (error) {
+      console.error(
+        "Queueing registration failed; falling back to direct sign-up:",
+        error,
+      );
+    }
   }
 
   try {

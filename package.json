@@ -8,11 +8,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "cognito-queue:build": "sam build --template-file infra/template.yaml",
+    "cognito-queue:deploy": "sam deploy --guided --template-file infra/template.yaml",
     "test": "node --experimental-strip-types --test src/store/merge-events.test.ts src/lib/organization-csv.test.ts src/lib/member-registration.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.1186.0",
     "@aws-sdk/client-dynamodb": "^3.1120.0",
+    "@aws-sdk/client-sqs": "^3.1187.0",
     "@aws-sdk/lib-dynamodb": "^3.1120.0",
     "@base-ui/react": "^1.7.0",
     "@daypicker/react": "^10.0.1",
@@ -39,6 +42,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.25.12",
     "eslint": "^9",
     "eslint-config-next": "16.3.3",
     "tailwindcss": "^4",

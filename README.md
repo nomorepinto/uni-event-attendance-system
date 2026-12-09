@@ -221,3 +221,32 @@ Edit files under `src/`. The development server reloads the app.
 - `npm run start` — serve the production build.
 - `npm run lint` — run ESLint.
 - `npm test` — run the unit tests (`merge-events`, `organization-csv`, `member-registration`).
+
+## Cognito SQS buffer (rate-limit protection)
+
+Bursty, non-interactive Cognito calls (sign-up, forgot password, resend confirmation, logout revoke) can be routed through an SQS FIFO queue drained by a single Lambda consumer. The consumer's reserved concurrency is the throttle cap, so a registration spike is absorbed by the queue and retried with backoff instead of tripping Cognito's `TooManyRequestsException`.
+
+Interactive flows stay synchronous and are never queued: login, new-password challenge, token refresh, the per-request session lookup, and admin verification.
+
+### Deploy the consumer (AWS SAM)
+
+Requires the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html).
+
+```bash
+npm run cognito-queue:build
+npm run cognito-queue:deploy
+```
+
+The stack lives in `infra/` (`template.yaml` + `functions/cognito-consumer/handler.ts`). Pass the app's `COGNITO_CLIENT_ID` as a parameter; the consumer needs no client secret because the web app pre-computes each `SecretHash` and puts it in the message.
+
+### Wire it up
+
+1. Copy the stack output `CognitoActionQueueUrl` into `COGNITO_ACTION_QUEUE_URL` in `.env`.
+2. Grant the web app's AWS identity `sqs:SendMessage` on that queue ARN.
+3. Set `COGNITO_SQS_ACTIONS` to the actions you want buffered (default `signUp,forgotPassword,resendConfirmation,revoke`).
+
+### Roll back per action
+
+Remove an action's name from `COGNITO_SQS_ACTIONS`, or clear `COGNITO_ACTION_QUEUE_URL`, and that action calls Cognito directly again — no redeploy of the web app needed. A failed queue write also falls back to the direct call, so a misconfigured environment degrades to the previous behavior rather than erroring.
+
+> Note: `signUp` places the chosen password on the queue. The queue should use server-side encryption (SSE-KMS) with the 1-hour retention already set in `template.yaml`. Exclude `signUp` from `COGNITO_SQS_ACTIONS` if that is not acceptable.

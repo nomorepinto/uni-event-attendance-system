@@ -5,6 +5,11 @@ import {
   confirmSignUp,
   resendConfirmationCode,
 } from "@/lib/auth/cognito";
+import {
+  enqueueConfirmSignUp,
+  enqueueResendConfirmation,
+  shouldQueue,
+} from "@/lib/auth/cognito-queue";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +51,29 @@ export async function POST(request: NextRequest) {
       { error: "Enter the 6-digit confirmation code" },
       { status: 400 },
     );
+  }
+
+  // Resend is fire-and-forget safe ("a new code was sent"), so it can be
+  // buffered. Confirm-with-code stays synchronous by default because the user
+  // must learn immediately whether the code was valid; it is only queued when
+  // confirmSignUp is explicitly listed in COGNITO_SQS_ACTIONS. Either way a
+  // failed queue write falls back to the direct call below.
+  if (resend && shouldQueue("resendConfirmation")) {
+    try {
+      await enqueueResendConfirmation(email);
+      return NextResponse.json({ success: true });
+    } catch (error) {
+      console.error("Queueing resend failed; falling back to direct call:", error);
+    }
+  }
+
+  if (!resend && shouldQueue("confirmSignUp")) {
+    try {
+      await enqueueConfirmSignUp(email, code);
+      return NextResponse.json({ success: true, queued: true });
+    } catch (error) {
+      console.error("Queueing confirm failed; falling back to direct call:", error);
+    }
   }
 
   try {

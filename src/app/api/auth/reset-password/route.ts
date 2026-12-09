@@ -4,6 +4,10 @@ import {
   cognitoErrorMessage,
   confirmForgotPassword,
 } from "@/lib/auth/cognito";
+import {
+  enqueueConfirmForgotPassword,
+  shouldQueue,
+} from "@/lib/auth/cognito-queue";
 import { isPasswordStrong, PASSWORD_MIN_LENGTH } from "@/lib/member-registration";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +51,21 @@ export async function POST(request: NextRequest) {
       },
       { status: 400 },
     );
+  }
+
+  // Buffered only when confirmForgotPassword is explicitly listed in
+  // COGNITO_SQS_ACTIONS (off by default, so wrong/expired codes still report
+  // live). A failed queue write falls back to the direct call.
+  if (shouldQueue("confirmForgotPassword")) {
+    try {
+      await enqueueConfirmForgotPassword({ email, code, newPassword });
+      return NextResponse.json({ success: true, queued: true });
+    } catch (error) {
+      console.error(
+        "Queueing password reset failed; falling back to direct call:",
+        error,
+      );
+    }
   }
 
   try {

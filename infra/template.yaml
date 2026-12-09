@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Buffers non-interactive Cognito operations (sign-up, password reminders,
+  resend code, revoke) through an SQS FIFO queue drained by a single
+  rate-limited Lambda consumer. ReservedConcurrentExecutions is the throttle
+  cap that keeps Cognito below its per-account soft limits during bursts.
+
+Parameters:
+  CognitoClientId:
+    Type: String
+    Description: The Cognito app client id the consumer uses for SignUp / ForgotPassword / RevokeToken calls.
+  ReservedConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: >
+      Max concurrent consumer invocations, i.e. the effective Cognito call
+      rate. Start low; raise toward (but keep under) the pool's soft limit.
+  QueueName:
+    Type: String
+    Default: cognito-actions
+    AllowedPattern: "^[a-zA-Z0-9_-]+$"
+    Description: Base name for the FIFO queue (a .fifo suffix is appended).
+  BatchSize:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 10
+
+Resources:
+  CognitoActionDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${QueueName}-dlq.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: true
+      # Longest retention so a poisoned message can be inspected and replayed.
+      MessageRetentionPeriodSeconds: 1209600
+
+  CognitoActionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${QueueName}.fifo"
+      FifoQueue: true
+      ContentBasedDeduplication: true
+      # Absorbs the burst; a message that is never consumed simply expires.
+      MessageRetentionPeriodSeconds: 3600
+      # Must exceed the consumer timeout so an in-flight message isn't redelivered.
+      VisibilityTimeout: 90
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt CognitoActionDLQ.Arn
+        maxReceiveCount: 5
+
+  CognitoConsumerFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - handler.ts
+    Properties:
+      CodeUri: ./functions/cognito-consumer
+      Handler: handler.handler
+      Runtime: nodejs20.x
+      Timeout: 30
+      MemorySize: 256
+      ReservedConcurrentExecutions: !Ref ReservedConcurrency
+      Environment:
+        Variables:
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:SignUp
+                - cognito-idp:ConfirmSignUp
+                - cognito-idp:ResendConfirmationCode
+                - cognito-idp:ForgotPassword
+                - cognito-idp:ConfirmForgotPassword
+                - cognito-idp:RevokeToken
+              Resource: "*"
+      Events:
+        CognitoActionQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt CognitoActionQueue.Arn
+            BatchSize: !Ref BatchSize
+            FunctionResponseType: ReportBatchItemFailures
+
+Outputs:
+  CognitoActionQueueUrl:
+    Description: Set this on the web app as COGNITO_ACTION_QUEUE_URL.
+    Value: !Ref CognitoActionQueue
+  CognitoActionQueueArn:
+    Value: !GetAtt CognitoActionQueue.Arn
+  CognitoConsumerFunctionArn:
+    Value: !GetAtt CognitoConsumerFunction.Arn

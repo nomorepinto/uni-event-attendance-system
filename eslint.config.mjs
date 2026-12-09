@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Local git worktree (staging branch) — not part of the main app build/lint
     "update/**",
+    // SAM Lambda consumer + its build output — separate runtime, not the app
+    "infra/**",
+    ".aws-sam/**",
   ]),
 ]);
 

@@ -18,12 +18,14 @@ import {
 } from "@/components/ui/card";
 import { openAuthDialog } from "@/components/auth-dialog-bus";
 
-const EVENT_TITLE = "Paskong Mapuan";
+const EVENT_TITLE = "Paskong Mapúan 2026";
 const EVENT_SUBTITLE = "Kislap ng Pagsisikap at Pag kakaisa";
-const EVENT_DATE = "Friday, December 19, 2026";
-const EVENT_VENUE = "MMDA University Gymnasium";
-const EVENT_DOORS = "Doors open 5:00 PM · Show starts 6:00 PM";
+const EVENT_DATE = "Wednesday, December 16, 2026";
+const EVENT_VENUE = "Mapúa Intramuros Gymnasium";
+const EVENT_SCHEDULE =
+  "Concert registration 4:30 PM · Fireworks 6:00 PM · Concert 6:20 PM";
 const REGISTRATION_DEADLINE = "December 18, 2026";
+const REENTRY_DEADLINE = "9:00 PM";
 
 // Social proof bar. Replace the numbers with the real registration count.
 const proofStats = [
@@ -79,10 +81,9 @@ const painPoints = [
 ];
 
 const bringList = [
-  "Your QR ticket (screenshot it in case the gym Wi-Fi hates you)",
-  "Valid student ID for gate verification",
-  "A gift for the Secret Santa draw — ₱100 max, gag gifts encouraged",
-  "Umbrella. December rain is part of the OPM experience.",
+  "Your QR Ticket — keep a screenshot ready, in case the gym Wi-Fi decides to take a candy break!",
+  "Valid Student ID — have it handy for gate verification, if requested by the registration committee.",
+  "Food is on us! — enjoy the treats and goodies prepared for you. No need to worry about going hungry!",
 ];
 
 const steps = [
@@ -125,33 +126,61 @@ const testimonials = [
   },
 ];
 
+const gatePolicies = [
+  {
+    title: "Re-entry Policy",
+    detail:
+      "Re-entry is allowed until " +
+      REENTRY_DEADLINE +
+      " or until gym capacity permits, whichever comes first.",
+  },
+  {
+    title: "One Account, One QR Ticket",
+    detail:
+      "All attendees, including students, faculty, and guests, must have a registered account and a scannable QR ticket.",
+  },
+  {
+    title: "Get Your Ticket Scanned",
+    detail:
+      "Our gate marshals will scan your QR ticket upon entry to keep our attendee count accurate and ensure everyone's seat is accounted for.",
+  },
+  {
+    title: "Lost Your Phone? No Worries!",
+    detail:
+      "Simply log in to your registered account using another device to retrieve your QR ticket.",
+  },
+];
+
 const faqs = [
   {
     answer:
-      "Yes — one account, one ticket, one scan. Your QR is tied to your account, so it cannot be forwarded to someone who is not on the list.",
+      "Absolutely! Your ticket to the sweetest Christmas celebration is FREE! No hidden treats, no ticket fees!",
     question: "Is the concert really free?",
   },
   {
     answer:
-      "Registration closes on " +
+      "Registration is open until " +
       REGISTRATION_DEADLINE +
-      " or when the gym reaches capacity, whichever comes first. Gates keep scanning registered tickets until then.",
-    question: "How long can I still register?",
+      ". Walk-in registration will also be accepted, subject to venue capacity.",
+    question:
+      "Until when can I register for the Paskong Mapúan 2026 Concert?",
   },
   {
     answer:
-      "Log in on any phone or laptop and the ticket is on your account page. A screenshot of the QR also works at the gate.",
-    question: "What if my phone dies at the door?",
+      "Log in to your registered account using another device to access your QR ticket.",
+    question: "What if my phone runs out of battery before I get in?",
   },
   {
     answer:
-      "Re-entry is allowed until 9:00 PM. Your ticket stays valid for the whole night — marshals just scan you back in.",
-    question: "Can I leave and come back in?",
+      "Re-entry is allowed until " +
+      REENTRY_DEADLINE +
+      " or until the gym reaches its capacity, whichever comes first. Your ticket remains valid for the event. Simply present your QR code to the gate marshals for scanning when you return.",
+    question: "Can I step out and re-enter the venue?",
   },
   {
     answer:
-      "Faculty, staff, and guests register the same way. Pick the right account type at sign-up so the attendance report groups you correctly.",
-    question: "I'm not a student. Can I still come?",
+      "Attendance is exclusive to the Mapúa community. External guests and non-Mapúa individuals are not eligible to attend.",
+    question: "Can I attend if I am not a Mapúan?",
   },
 ];
 
@@ -178,18 +207,24 @@ export function ConcertLanding({
         {/* Hero: outcome first, one primary CTA, poster art in a candy frame */}
         <section className="grid items-center gap-8 pt-4 lg:grid-cols-[1.05fr_1fr]">
           <div className="flex flex-col items-start gap-5">
-            <div className="flex flex-col gap-3">
-              <h2 className="candy-title text-5xl sm:text-5xl lg:text-6xl mb-5              ">
+            <div className="flex flex-col gap-3 mb-2">
+              <h2 className="candy-title text-5xl sm:text-5xl lg:text-6xl mb-2">
                 {EVENT_TITLE}
               </h2>
-              <p className="font-candy text-xl font-bold text-candy-berry sm:text-2xl dark:text-candy-pink">
-                {EVENT_SUBTITLE}
-              </p>
+              <div className="flex flex-col items-start">
+                <p className="font-candy text-xl font-bold text-candy-berry sm:text-2xl dark:text-candy-pink">
+                  {EVENT_SUBTITLE}
+                </p>
+                <div
+                  aria-hidden
+                  className="mt-1 h-1 w-3/4 self-stretch rounded-full bg-candy-pink"
+                />
+              </div>
             </div>
             <p className="max-w-xl text-base sm:text-lg">
-              Register once, walk in with a QR on your phone, and spend the
-              night under the lights — no lists, no lost tickets, no queue at
-              the gate.
+              Register once, secure your QR code, and step into a magical Candyland under the lights this Paskong Mapúan 2026! 🍭✨ Keep your QR ready because it's your golden ticket to enter the sweetest night of the year!
+
+Stay tuned for more announcements on the official Facebook page of the Central Student Council! 🎄
             </p>
             <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
               <div>
@@ -207,7 +242,7 @@ export function ConcertLanding({
               <div>
                 <dt >Time</dt>
                 <dd className="font-candy font-bold text-foreground">
-                  {EVENT_DOORS}
+                  {EVENT_SCHEDULE}
                 </dd>
               </div>
             </dl>
@@ -241,7 +276,7 @@ export function ConcertLanding({
             </div>
           </div>
 
-          <div className="candy-stripes relative rounded-4xl p-2 shadow-lg shadow-candy-berry/20">
+          <div className="candy-stripes relative overflow-hidden rounded-4xl p-2 shadow-lg shadow-candy-berry/20">
             <div className="overflow-hidden rounded-3xl border-4 border-white/85 bg-white/40 dark:border-candy-berry/60">
               <Image
                 alt="Candy-coloured carnival scene: a bowl of peppermint sweets in front of a ferris wheel, carousel tent, Christmas tree and snow globes"
@@ -311,7 +346,9 @@ export function ConcertLanding({
             <CardHeader>
               <CardTitle className="font-candy text-xl">Event Details</CardTitle>
               <CardDescription>
-                Everything you need before heading to the gym
+                Everything you need before stepping into our Candyland
+                wonderland! Make sure to bring these sweet essentials for a
+                hassle-free and magical celebration:
               </CardDescription>
             </CardHeader>
             <CardPanel>
@@ -331,19 +368,19 @@ export function ConcertLanding({
           <Card className="border-candy-pink/25 bg-card/85 backdrop-blur-sm">
             <CardHeader>
               <CardTitle className="font-candy text-xl">Gate Policy</CardTitle>
-              <CardDescription>Re-entry is allowed until 9:00 PM</CardDescription>
+              <CardDescription>
+                Re-entry is allowed until {REENTRY_DEADLINE}
+              </CardDescription>
             </CardHeader>
             <CardPanel className="flex flex-col gap-3 text-sm">
-              <p >
-                Every attendee — students, faculty, and guests — needs a
-                registered account and a scannable QR ticket. Gate marshals scan
-                you in, so the crowd count stays accurate and your seat math
-                works.
-              </p>
-              <p >
-                Lost your phone at the after-party? Log back in on any device
-                and your ticket is right here.
-              </p>
+              {gatePolicies.map((policy) => (
+                <p key={policy.title}>
+                  <span className="font-semibold text-foreground">
+                    {policy.title}
+                  </span>{" "}
+                  — {policy.detail}
+                </p>
+              ))}
             </CardPanel>
           </Card>
         </section>
@@ -406,11 +443,13 @@ export function ConcertLanding({
           <div aria-hidden className="snow-drift absolute inset-x-0 bottom-0 h-14 opacity-60" />
           <div className="relative flex flex-col items-center gap-4">
             <h3 className="candy-title text-3xl sm:text-4xl">
-              Your spot is one form away
+              Your ticket to Candyland is just one form away!
             </h3>
             <p className="max-w-lg text-sm text-muted-foreground sm:text-base">
-              Registration closes {REGISTRATION_DEADLINE}, or when the gym fills.
-              Doors open 5:00 PM — arrive with the QR already on your screen.
+              Secure your spot before registration closes on{" "}
+              {REGISTRATION_DEADLINE}. Walk-ins are also welcome, subject to
+              venue capacity. Arrive early and have your QR ticket ready on your
+              screen for a smooth and hassle-free entry.
             </p>
             <div className="flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
               {authenticated ? (
