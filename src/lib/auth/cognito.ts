@@ -1,8 +1,10 @@
 import "server-only";
 
 import {
+  AdminCreateUserCommand,
   AdminGetUserCommand,
   AdminListGroupsForUserCommand,
+  AdminSetUserPasswordCommand,
   CognitoIdentityProviderClient,
   ConfirmForgotPasswordCommand,
   ConfirmSignUpCommand,
@@ -10,7 +12,6 @@ import {
   InitiateAuthCommand,
   ResendConfirmationCodeCommand,
   RespondToAuthChallengeCommand,
-  SignUpCommand,
   type AttributeType,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { getCognitoConfig } from "@/lib/auth/config";
@@ -93,27 +94,45 @@ export async function signUpAttendee(profile: {
   fullName: string;
 }): Promise<{ userSub: string; confirmationNeeded: boolean }> {
   const config = getCognitoConfig();
+
+  // Email verification is disabled for this flow. Cognito's built-in (sandbox)
+  // emailer caps at 50 messages/day and rejects SignUp with
+  // LimitExceededException once exhausted, so confirmation codes never arrive
+  // during a registration burst. The account is created through the admin API
+  // instead: MessageAction=SUPPRESS sends no email, and a permanent password
+  // makes the account CONFIRMED so the attendee can sign in immediately. This
+  // bypasses email verification entirely without a domain or SES production.
   const attributes: AttributeType[] = [
     { Name: "email", Value: profile.email },
+    { Name: "email_verified", Value: "true" },
     { Name: "name", Value: profile.fullName },
   ];
 
   try {
-    const response = await getClient().send(
-      new SignUpCommand({
-        ClientId: config.clientId,
-        SecretHash: secretHash(profile.email),
+    const created = await getClient().send(
+      new AdminCreateUserCommand({
+        UserPoolId: config.userPoolId,
         Username: profile.email,
-        Password: profile.password,
+        MessageAction: "SUPPRESS",
         UserAttributes: attributes,
       }),
     );
 
+    await getClient().send(
+      new AdminSetUserPasswordCommand({
+        UserPoolId: config.userPoolId,
+        Username: profile.email,
+        Password: profile.password,
+        Permanent: true,
+      }),
+    );
+
     return {
-      userSub: response.UserSub ?? "",
-      // Cognito returns UserConfirmed only when auto-verification applies; a
-      // missing/false value means the user must confirm before signing in.
-      confirmationNeeded: response.UserConfirmed !== true,
+      userSub:
+        created.User?.Attributes?.find(
+          (attribute: AttributeType) => attribute.Name === "sub",
+        )?.Value ?? "",
+      confirmationNeeded: false,
     };
   } catch (error) {
     rethrow(error);

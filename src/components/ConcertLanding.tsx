@@ -93,9 +93,9 @@ const steps = [
       "Register using your student details. It only takes less than a minute to get started!",
   },
   {
-    title: "VERIFY YOUR EMAIL",
+    title: "GET YOUR TICKET INSTANTLY",
     description:
-      "Check your inbox for a 6-digit verification code. Enter it to confirm your account and unlock your magical ticket!",
+      "No email code, no waiting — your magical ticket unlocks the moment you register. Log back in anytime to find it again!",
   },
   {
     title: "PRESENT YOUR QR TICKET AT THE REGISTRATION BOOTH",

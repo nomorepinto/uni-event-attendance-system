@@ -4,10 +4,6 @@ import {
   cognitoErrorMessage,
   signUpAttendee,
 } from "@/lib/auth/cognito";
-import {
-  enqueueSignUp,
-  shouldQueue,
-} from "@/lib/auth/cognito-queue";
 import { registerMember } from "@/lib/dynamodb/members";
 import {
   isPasswordStrong,
@@ -83,32 +79,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Buffered path: create the (idempotent) member item now, hand the Cognito
-  // sign-up to the queue, and return 202. The consumer treats
-  // UsernameExistsException as success, so no 409 is surfaced here. If the
-  // queue write fails we fall through to the direct sign-up below.
-  if (shouldQueue("signUp")) {
-    try {
-      await registerMember({
-        email,
-        fullName,
-        studentId,
-        programYear,
-        department,
-      });
-      await enqueueSignUp({ email, password, fullName });
-      return NextResponse.json(
-        { success: true, queued: true, needsConfirmation: true, email },
-        { status: 202 },
-      );
-    } catch (error) {
-      console.error(
-        "Queueing registration failed; falling back to direct sign-up:",
-        error,
-      );
-    }
-  }
-
+  // Sign-up no longer sends an email (accounts are created confirmed through
+  // the admin API), so it is not rate-limited by Cognito's sandbox email cap
+  // and does not need the SQS buffer. The member profile is written first, then
+  // the Cognito account is created; a pre-existing account is repaired below.
   try {
     const result = await signUpAttendee({ email, password, fullName });
 

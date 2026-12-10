@@ -222,9 +222,15 @@ Edit files under `src/`. The development server reloads the app.
 - `npm run lint` — run ESLint.
 - `npm test` — run the unit tests (`merge-events`, `organization-csv`, `member-registration`).
 
+## Attendee sign-up (no email verification)
+
+Attendee accounts are created **confirmed** via the Cognito admin API (`AdminCreateUser` with `MessageAction=SUPPRESS`, followed by `AdminSetUserPassword` with `Permanent=true`). No confirmation email or code is involved, so sign-up never depends on Cognito's sandbox email cap. The register API returns `needsConfirmation:false`, and the auth dialog logs the attendee straight in and shows their QR ticket.
+
+> Historical note: sign-up used to run through Cognito's `SignUp` (which emails a 6-digit code). That path was removed because the pool uses email-as-username, which forces verification, and the `COGNITO_DEFAULT` sender is capped at 50 recipients/day.
+
 ## Cognito SQS buffer (rate-limit protection)
 
-Bursty, non-interactive Cognito calls (sign-up, forgot password, resend confirmation, logout revoke) can be routed through an SQS FIFO queue drained by a single Lambda consumer. The consumer's reserved concurrency is the throttle cap, so a registration spike is absorbed by the queue and retried with backoff instead of tripping Cognito's `TooManyRequestsException`.
+Bursty, non-interactive Cognito calls (forgot password, resend confirmation, logout revoke) can be routed through an SQS FIFO queue drained by a single Lambda consumer. The consumer's reserved concurrency is the throttle cap, so a spike is absorbed by the queue and retried with backoff instead of tripping Cognito's `TooManyRequestsException`. Sign-up is deliberately excluded from the queue (see above); control which actions are buffered with `COGNITO_SQS_ACTIONS` in `.env`.
 
 Interactive flows stay synchronous and are never queued: login, new-password challenge, token refresh, the per-request session lookup, and admin verification.
 
