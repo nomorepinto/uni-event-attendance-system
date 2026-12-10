@@ -10,6 +10,7 @@ import {
   resolveRole,
   verifyAccessToken,
 } from "@/lib/auth/session";
+import { getMember } from "@/lib/dynamodb/members";
 
 export const dynamic = "force-dynamic";
 
@@ -82,10 +83,29 @@ export async function POST(request: NextRequest) {
     }
 
     const role = resolveRole(verified.groups);
-    const response = NextResponse.json({
-      role,
-      redirect: role === "attendee" ? "/dashboard" : "/scan",
-    });
+
+    // Fallback for a member whose DynamoDB profile item is missing (e.g. an
+    // account created outside this flow, or one whose item was cleared): send
+    // them to the ticket page in re-registration mode so they can enter their
+    // student details again. A DynamoDB read failure must never block a valid
+    // login, so treat any error as "not missing" and fall through normally.
+    let profileMissing = false;
+    if (role === "attendee") {
+      try {
+        profileMissing = !(await getMember(email));
+      } catch (memberError) {
+        console.error("Could not check the member profile after login:", memberError);
+      }
+    }
+
+    const redirect =
+      role === "attendee"
+        ? profileMissing
+          ? "/dashboard?re-register=1"
+          : "/dashboard"
+        : "/scan";
+
+    const response = NextResponse.json({ role, redirect, profileMissing });
     applyTokenCookies(response.cookies, tokens);
     return response;
   } catch (error) {

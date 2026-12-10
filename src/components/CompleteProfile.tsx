@@ -47,7 +47,15 @@ const noDepartment: DepartmentOption = { label: "No department", value: "" };
  * account an administrator created). Posting creates the member item keyed by
  * the account email, which is what the QR ticket encodes.
  */
-export function CompleteProfile({ email }: { email: string }) {
+export function CompleteProfile({
+  email,
+  reRegister = false,
+}: {
+  email: string;
+  // When true, the account exists but its stored student details are missing
+  // (e.g. cleared), so this is a re-registration rather than a first-time setup.
+  reRegister?: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,10 +100,13 @@ export function CompleteProfile({ email }: { email: string }) {
   return (
     <Card className="mx-auto w-full max-w-xl">
       <CardHeader>
-        <CardTitle>Complete your profile</CardTitle>
+        <CardTitle>
+          {reRegister ? "Re-register your details" : "Complete your profile"}
+        </CardTitle>
         <CardDescription>
-          Your account {email} exists, but the gate scanners need your student
-          details before they can recognise your QR ticket.
+          {reRegister
+            ? `We could not find saved student details for ${email}. Please re-enter them so the gate scanners can recognise your QR ticket.`
+            : "Your account exists, but the gate scanners need your student details before they can recognise your QR ticket."}
         </CardDescription>
       </CardHeader>
       <Form onFormSubmit={handleSubmit}>

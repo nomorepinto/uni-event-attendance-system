@@ -18,14 +18,18 @@ const EVENT_VENUE = "MMDA University Gymnasium";
 export async function AttendeeTicket({
   username,
   hasAuth,
+  reRegister = false,
 }: {
   username: string;
   hasAuth: boolean;
+  // True when login found no member item, so the profile form is shown as a
+  // re-registration rather than a first-time completion.
+  reRegister?: boolean;
 }) {
   const member = await getMember(username);
 
   if (!member) {
-    return <CompleteProfile email={username} />;
+    return <CompleteProfile email={username} reRegister={reRegister} />;
   }
 
   const qrDataUrl = await generateQrDataUrl(member.email || username);
