@@ -2,9 +2,9 @@
 // (login + register steps, via EmailField) and the CompleteProfile form.
 // Kept in one place so the fictional examples can be updated together.
 
-export const EXAMPLE_EMAIL_PLACEHOLDER = "jbavida@mymail.mapua.edu.ph";
+export const EXAMPLE_EMAIL_PLACEHOLDER = "jbdelacruz@mymail.mapua.edu.ph";
 
-export const EXAMPLE_FULL_NAME_PLACEHOLDER = "Example: John Benedict A. Vida";
+export const EXAMPLE_FULL_NAME_PLACEHOLDER = "Example: Juan Benedict Dela Cruz";
 
 export const EXAMPLE_STUDENT_NUMBER_PLACEHOLDER = "Example: 2024105858";
 
