@@ -15,6 +15,7 @@ import {
 } from "@/lib/organization-csv";
 import {
   assignOrganizationAccount,
+  deleteOrganization,
   listOrganizations,
   OrganizationImportError,
   renameOrganization,
@@ -165,6 +166,56 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json(
       { error: cognitoErrorMessage(code), code },
       { status: 400 },
+    );
+  }
+}
+
+/**
+ * Super-admin only: removes an organization from the registry. Blocked with a
+ * 409 while the organization still owns events, so they can never be orphaned.
+ */
+export async function DELETE(request: NextRequest) {
+  const forbidden = await requireSuperAdminApi();
+  if (forbidden) {
+    return forbidden;
+  }
+
+  const organizationId = request.nextUrl.searchParams
+    .get("organization_id")
+    ?.trim();
+
+  if (!organizationId) {
+    return NextResponse.json(
+      { error: "Missing organization_id" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const result = await deleteOrganization(organizationId);
+
+    if (result.status === "not-found") {
+      return NextResponse.json(
+        { error: "Organization is not in the registry" },
+        { status: 404 },
+      );
+    }
+    if (result.status === "has-events") {
+      return NextResponse.json(
+        {
+          error:
+            "This organization still has events. Delete its events first.",
+        },
+        { status: 409 },
+      );
+    }
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  } catch (error) {
+    console.error("Error deleting organization:", error);
+    return NextResponse.json(
+      { error: "Failed to delete organization" },
+      { status: 500 },
     );
   }
 }

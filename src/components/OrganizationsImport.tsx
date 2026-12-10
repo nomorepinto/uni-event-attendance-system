@@ -8,6 +8,15 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,6 +92,10 @@ export function OrganizationsImport() {
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<OrganizationOption | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
   const organizations = useOrganizationsStore((state) => state.organizations);
   const organizationsError = useOrganizationsStore(
     (state) => state.organizationsError,
@@ -279,6 +292,53 @@ export function OrganizationsImport() {
       });
     } finally {
       setEditSaving(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget) {
+      return;
+    }
+
+    const organizationId = deleteTarget.value;
+    const label = deleteTarget.label;
+    setDeleting(true);
+
+    try {
+      const response = await fetch(
+        `/api/organizations?organization_id=${encodeURIComponent(organizationId)}`,
+        { method: "DELETE" },
+      );
+      const data = await readResponseJson(response);
+
+      if (!response.ok) {
+        toastManager.add({
+          type: "error",
+          title: "Could not delete organization",
+          description: apiErrorMessage(data, "Please try again."),
+        });
+        return;
+      }
+
+      setDeleteTarget(null);
+      setEditTarget(null);
+      toastManager.add({
+        type: "success",
+        title: "Organization deleted",
+        description: label,
+      });
+      await loadOrganizations(true);
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: "Could not delete organization",
+        description: requestErrorMessage(
+          error,
+          "Could not reach the server. Please try again.",
+        ),
+      });
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -589,6 +649,17 @@ export function OrganizationsImport() {
             </Field>
           </DialogPanel>
           <DialogFooter>
+            {deleteTarget === null ? (
+              <Button
+                className="me-auto"
+                disabled={editSaving}
+                onClick={() => setDeleteTarget(editTarget)}
+                type="button"
+                variant="destructive-outline"
+              >
+                Delete
+              </Button>
+            ) : null}
             {editTarget?.assignedEmail ? (
               <Button
                 disabled={editSaving}
@@ -617,6 +688,47 @@ export function OrganizationsImport() {
           </DialogFooter>
         </DialogPopup>
       </Dialog>
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !deleting) {
+            setDeleteTarget(null);
+          }
+        }}
+        open={deleteTarget !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete organization?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes{" "}
+              <strong className="text-foreground">
+                {deleteTarget?.label ?? "this organization"}
+              </strong>{" "}
+              from the registry. Organizations that still have events cannot be
+              deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={
+                <Button disabled={deleting} type="button" variant="outline" />
+              }
+            >
+              Cancel
+            </AlertDialogClose>
+            <Button
+              disabled={deleting}
+              loading={deleting}
+              onClick={() => void handleConfirmDelete()}
+              type="button"
+              variant="destructive"
+            >
+              Delete organization
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
     </ToastProvider>
   );

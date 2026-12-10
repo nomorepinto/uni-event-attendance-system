@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   BatchGetCommand,
+  DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/organization-csv";
 import type { OrganizationOption } from "@/lib/organizations";
 import {
+  ORGANIZATION_GSI3PK,
   organizationIdFromKey,
   organizationItemKey,
 } from "@/store/dynamodb-keys";
@@ -351,6 +353,50 @@ export async function renameOrganization(
     }),
   );
   return { status: "updated" };
+}
+
+/**
+ * Removes an organization from the registry. Blocked while the organization
+ * still owns events (GSI3 link), because deleting the registry item would
+ * orphan those events and make their organization unresolvable everywhere.
+ */
+export async function deleteOrganization(
+  organizationId: string,
+): Promise<
+  | { status: "deleted" }
+  | { status: "not-found" }
+  | { status: "has-events" }
+> {
+  const existing = await getOrganization(organizationId);
+  if (!existing) {
+    return { status: "not-found" };
+  }
+
+  const organizationKey = organizationItemKey(organizationId);
+  const eventProbe = await dynamodb.send(
+    new QueryCommand({
+      TableName: tableName(),
+      IndexName: "GSI3",
+      KeyConditionExpression: "GSI3PK = :gsi3pk AND GSI3SK = :gsi3sk",
+      ExpressionAttributeValues: {
+        ":gsi3pk": ORGANIZATION_GSI3PK,
+        ":gsi3sk": organizationKey,
+      },
+      Limit: 1,
+    }),
+  );
+  if ((eventProbe.Items?.length ?? 0) > 0) {
+    return { status: "has-events" };
+  }
+
+  const key = organizationItemKey(organizationId);
+  await dynamodb.send(
+    new DeleteCommand({
+      TableName: tableName(),
+      Key: { PK: key, SK: key },
+    }),
+  );
+  return { status: "deleted" };
 }
 
 /**
