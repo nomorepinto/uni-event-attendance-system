@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Insert the canonical AWS Student Builder Group — Arcus organization."""
+"""Insert the canonical AWS SBG Mapua University Makati — Arcus organization."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ except ImportError:
 
 
 ORGANIZATION_ID = "d0f409ec-9be8-4387-b814-8a5eed2cac8a"
-ORGANIZATION_NAME = "AWS Student Builder Group — Arcus"
-NORMALIZED_ORGANIZATION_NAME = "aws student builder group — arcus"
+ORGANIZATION_NAME = "AWS SBG Mapua University Makati — Arcus"
+NORMALIZED_ORGANIZATION_NAME = "aws sbg mapua university makati — arcus"
 ORGANIZATION_KEY = f"ORGANIZATION#{ORGANIZATION_ID}"
 
 

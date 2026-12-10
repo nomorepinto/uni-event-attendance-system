@@ -4,7 +4,7 @@ import { Separator } from "@/components/ui/separator";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { UserRole } from "@/lib/auth/session";
 
-const BUG_REPORT_EMAIL = "awsstudentbuildergrouparcus@gmail.com";
+const BUG_REPORT_EMAIL = "awssbgmumakati@gmail.com";
 
 type AppHeaderProps = {
   subtitle: string;
@@ -50,7 +50,7 @@ export function AppHeader({ subtitle, children, festive, role }: AppHeaderProps)
       ) : null}
       <div className="border-t bg-muted/40">
         <div className="mx-auto w-full max-w-5xl px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
-          Made by AWS-SBG: Arcus
+          Made by AWS SBG Mapua University Makati
         </div>
       </div>
     </header>

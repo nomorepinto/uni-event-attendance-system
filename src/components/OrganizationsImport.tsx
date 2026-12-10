@@ -307,7 +307,7 @@ export function OrganizationsImport() {
                 autoComplete="organization"
                 maxLength={200}
                 name="name"
-                placeholder="Example: AWS Student Builder Group — Arcus"
+                placeholder="Example: AWS SBG Mapua University Makati — Arcus"
                 required
                 type="text"
               />
@@ -555,7 +555,7 @@ export function OrganizationsImport() {
                 disabled={editSaving}
                 maxLength={200}
                 onChange={(event) => setEditName(event.target.value)}
-                placeholder="Example: AWS Student Builder Group — Arcus"
+                placeholder="Example: AWS SBG Mapua University Makati — Arcus"
                 type="text"
                 value={editName}
               />

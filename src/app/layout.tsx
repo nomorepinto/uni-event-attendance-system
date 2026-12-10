@@ -39,9 +39,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Arcus • AWS Student Builder Group Attendance Portal",
+  title: "Arcus • AWS SBG Mapua University Makati Attendance Portal",
   description:
-    "Real-time event check-in, DynamoDB cloud verification, and CSV attendance reporting for AWS Arcus.",
+    "Real-time event check-in, DynamoDB cloud verification, and CSV attendance reporting for AWS SBG Mapua University Makati.",
 };
 
 export default function RootLayout({

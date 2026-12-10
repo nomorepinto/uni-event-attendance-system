@@ -1,6 +1,6 @@
 # Arcus Attendance
 
-Arcus Attendance runs check-in for AWS Student Builder Group events.
+Arcus Attendance runs check-in for AWS SBG Mapua University Makati events.
 Members register and get a QR code that encodes their student number.
 An admin scans that QR code, and the server reads and writes the member, event, and attendance records in AWS DynamoDB.
 
