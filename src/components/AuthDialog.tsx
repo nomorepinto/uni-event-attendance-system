@@ -66,6 +66,11 @@ type AuthDialogProps = {
   // Element to portal into. The landing page points this at its themed host so
   // the dialog picks up the candy-carnival tokens instead of the neutral ones.
   portalContainer?: RefObject<HTMLElement | ShadowRoot | null>;
+  // Capacity guard from the landing-page member scan: when the member items
+  // exceed the limit, warn and pause new registrations.
+  capacityReached?: boolean;
+  memberCount?: number;
+  memberLimit?: number;
 };
 
 const departmentSelectItems: SelectOption[] = departmentCampuses.flatMap(
@@ -90,6 +95,9 @@ export function AuthDialog({
   open,
   initialStep = "login",
   portalContainer,
+  capacityReached = false,
+  memberCount = 0,
+  memberLimit = 0,
 }: AuthDialogProps) {
   const router = useRouter();
   const [step, setStep] = useState<AuthDialogStep>(initialStep);
@@ -177,6 +185,17 @@ export function AuthDialog({
   }
 
   async function handleRegisterSubmit(values: Record<string, unknown>) {
+    // Capacity guard: warn on every register attempt once the member items
+    // exceed the limit, and pause sign-ups (do not hit /api/auth/register).
+    if (capacityReached) {
+      await runStep(async () => {
+        throw new Error(
+          `Registration is at capacity (${memberCount.toLocaleString()} of ${memberLimit.toLocaleString()} members). New sign-ups are temporarily paused.`,
+        );
+      });
+      return;
+    }
+
     await runStep(async () => {
       const response = await fetch("/api/auth/register", {
         body: JSON.stringify({
@@ -414,6 +433,15 @@ export function AuthDialog({
               onFormSubmit={handleRegisterSubmit}
             >
               <DialogPanel className="flex flex-col gap-4">
+                {capacityReached ? (
+                  <Alert variant="warning">
+                    <AlertDescription>
+                      Registration is at capacity ({memberCount.toLocaleString()}{" "}
+                      of {memberLimit.toLocaleString()} members). New sign-ups are
+                      temporarily paused — please check back later.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
                 <EmailField onChange={setEmail} value={email} />
                 <PasswordFields
                   helper={

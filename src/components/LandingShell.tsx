@@ -31,7 +31,16 @@ export function LandingAuthActions() {
  * .candy-theme host: the portaled form inherits the landing palette instead of
  * the neutral app tokens.
  */
-export function AuthDialogMount() {
+export function AuthDialogMount({
+  capacityReached = false,
+  memberCount = 0,
+  memberLimit = 0,
+}: {
+  // Landing-page capacity signal from the server-side member scan.
+  capacityReached?: boolean;
+  memberCount?: number;
+  memberLimit?: number;
+}) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<AuthDialogStep>("login");
   const [openCount, setOpenCount] = useState(0);
@@ -52,7 +61,10 @@ export function AuthDialogMount() {
       <div className="candy-theme" ref={portalHostRef} />
       <AuthDialog
         key={`${step}-${openCount}`}
+        capacityReached={capacityReached}
         initialStep={step}
+        memberCount={memberCount}
+        memberLimit={memberLimit}
         onOpenChange={setOpen}
         open={open}
         portalContainer={portalHostRef}

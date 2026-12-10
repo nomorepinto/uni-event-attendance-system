@@ -2,6 +2,8 @@ import { AppHeader, PageShell } from "@/components/AppHeader";
 import { AuthDialogMount, LandingAuthActions } from "@/components/LandingShell";
 import { ConcertLanding } from "@/components/ConcertLanding";
 import { getSession } from "@/lib/auth/session";
+import { countMemberItems } from "@/lib/dynamodb/members";
+import { REGISTRATION_MEMBER_LIMIT } from "@/lib/member-registration";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,17 @@ const LANDING_SUBTITLE = "Paskong Mapúan 2026 · Dec 16, 2026";
 
 export default async function HomePage() {
   const session = await getSession();
+
+  // Capacity scan on every site open (cached briefly inside countMemberItems).
+  // A scan failure must never take down the landing page, so it degrades to
+  // "not at capacity" and lets registration proceed normally.
+  let memberCount = 0;
+  try {
+    memberCount = await countMemberItems();
+  } catch {
+    memberCount = 0;
+  }
+  const capacityReached = memberCount > REGISTRATION_MEMBER_LIMIT;
 
   // `/` is the public concert landing for everyone. Signed-in attendees reach
   // their QR ticket on /dashboard; admins get the role-aware nav in the header.
@@ -25,7 +38,13 @@ export default async function HomePage() {
           {session.status === "authenticated" ? null : <LandingAuthActions />}
         </AppHeader>
         <ConcertLanding authenticated={session.status === "authenticated"} />
-        {session.status === "authenticated" ? null : <AuthDialogMount />}
+        {session.status === "authenticated" ? null : (
+          <AuthDialogMount
+            capacityReached={capacityReached}
+            memberCount={memberCount}
+            memberLimit={REGISTRATION_MEMBER_LIMIT}
+          />
+        )}
       </PageShell>
     </div>
   );

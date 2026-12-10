@@ -249,7 +249,10 @@ async function main() {
   for (let i = 0; i < doomed.length; i += 25) {
     let requests = doomed
       .slice(i, i + 25)
-      .map((d) => ({ DeleteRequest: { Key: { PK: d.PK, SK: d.SK } } }));
+      // Raw DynamoDB client needs marshalled AttributeValues, not bare strings.
+      .map((d) => ({
+        DeleteRequest: { Key: { PK: { S: d.PK }, SK: { S: d.SK } } },
+      }));
     while (requests.length > 0) {
       const res = await ddb.send(
         new BatchWriteItemCommand({ RequestItems: { [tableName]: requests } }),

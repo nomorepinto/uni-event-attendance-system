@@ -1,6 +1,7 @@
 import {
   BatchGetCommand,
   GetCommand,
+  ScanCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
@@ -32,6 +33,46 @@ export type UpdateMemberOrganizationResult =
   | { status: "invalid-organization" };
 
 const MAX_REGISTRATION_ATTEMPTS = 3;
+
+// Result of the landing-page capacity scan is cached briefly so a burst of page
+// loads (or Next re-rendering) does not fire a full-table Scan per request. The
+// table has no member-only index, so counting requires scanning MEMBER# items.
+let memberCountCache: { value: number; expiresAt: number } | null = null;
+const MEMBER_COUNT_TTL_MS = 60_000;
+
+/**
+ * Counts the member identity items (PK begins with "MEMBER#") in the table.
+ * Uses Select: "COUNT" so only the tallies cross the wire, and caches the total
+ * for a short TTL. Callers that must not fail a page render should guard this
+ * in a try/catch — a scan can throw on throttling or missing table config.
+ */
+export async function countMemberItems(): Promise<number> {
+  if (memberCountCache && memberCountCache.expiresAt > Date.now()) {
+    return memberCountCache.value;
+  }
+
+  let total = 0;
+  let ExclusiveStartKey: Record<string, unknown> | undefined;
+
+  do {
+    const result = await dynamodb.send(
+      new ScanCommand({
+        TableName: tableName(),
+        Select: "COUNT",
+        FilterExpression: "begins_with(#pk, :prefix)",
+        ExpressionAttributeNames: { "#pk": "PK" },
+        ExpressionAttributeValues: { ":prefix": "MEMBER#" },
+        ExclusiveStartKey,
+      }),
+    );
+
+    total += result.Count ?? 0;
+    ExclusiveStartKey = result.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+
+  memberCountCache = { value: total, expiresAt: Date.now() + MEMBER_COUNT_TTL_MS };
+  return total;
+}
 
 /**
  * Creates the DynamoDB member item keyed by the Cognito username (email). The
