@@ -14,6 +14,7 @@ import { useEventsStore } from "@/store/useEventsStore";
  * student_id: string
  * course: string
  * department: string
+ * email: string
  * current_organization: uuid
  *
  * DynamoDB Attendance item (intended write from scan history)
@@ -85,6 +86,7 @@ export function memberFromDynamoItem(
         : studentIdFromMemberKey(key),
     course: typeof item.course === "string" ? item.course : "",
     department: typeof item.department === "string" ? item.department : "",
+    email: typeof item.email === "string" ? item.email : "",
     current_organization:
       typeof item.current_organization === "string"
         ? item.current_organization
@@ -132,6 +134,7 @@ export function parseAttendanceRecord(
       student_id: studentId,
       course: typeof raw.course === "string" ? raw.course : "",
       department: typeof raw.department === "string" ? raw.department : "",
+      email: typeof raw.email === "string" ? raw.email : "",
       current_organization:
         typeof raw.current_organization === "string"
           ? raw.current_organization

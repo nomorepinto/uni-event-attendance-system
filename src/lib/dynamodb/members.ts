@@ -1,12 +1,14 @@
 import {
   BatchGetCommand,
   GetCommand,
+  ScanCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { dynamodb, tableName } from "@/lib/dynamodb/client";
 import { getOrganization } from "@/lib/dynamodb/organizations";
 import { planMemberRegistration } from "@/lib/member-registration";
+import type { RegisteredMember } from "@/lib/members";
 import {
   memberItemKey,
   studentIdFromMemberKey,
@@ -15,9 +17,11 @@ import { type Member } from "@/store/member-item";
 
 export type { Member };
 
+// The registration form collects no email, so the write type leaves it out;
+// email is populated on existing items by out-of-band imports.
 export type MemberDetails = Omit<
   Member,
-  "PK" | "SK" | "registration_version"
+  "PK" | "SK" | "email" | "registration_version"
 >;
 
 export type RegisterMemberResult =
@@ -241,6 +245,7 @@ function memberFromRecord(item: Record<string, unknown>): Member | null {
     student_id: studentId,
     course: typeof item.course === "string" ? item.course : "",
     department: typeof item.department === "string" ? item.department : "",
+    email: typeof item.email === "string" ? item.email : "",
     current_organization:
       typeof item.current_organization === "string"
         ? item.current_organization
@@ -251,6 +256,71 @@ function memberFromRecord(item: Record<string, unknown>): Member | null {
       item.registration_version > 0
         ? item.registration_version
         : 0,
+  };
+}
+
+const MEMBER_KEY_PREFIX = "MEMBER#";
+// The scan projects only the columns the member list needs; course/department
+// stay unparsed so the rows cannot be mistaken for a full Member item.
+const MEMBER_LIST_PROJECTION = "PK, SK, full_name, student_id, email";
+
+export async function listMembers(): Promise<RegisteredMember[]> {
+  const members: RegisteredMember[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+
+  do {
+    const result = await dynamodb.send(
+      new ScanCommand({
+        ...(exclusiveStartKey
+          ? { ExclusiveStartKey: exclusiveStartKey }
+          : {}),
+        TableName: tableName(),
+        FilterExpression: "begins_with(PK, :memberPrefix) AND PK = SK",
+        ExpressionAttributeValues: {
+          ":memberPrefix": MEMBER_KEY_PREFIX,
+        },
+        ProjectionExpression: MEMBER_LIST_PROJECTION,
+      }),
+    );
+
+    for (const item of result.Items ?? []) {
+      const member = registeredMemberFromRecord(
+        item as Record<string, unknown>,
+      );
+      if (member) {
+        members.push(member);
+      }
+    }
+
+    exclusiveStartKey = result.LastEvaluatedKey as
+      | Record<string, unknown>
+      | undefined;
+  } while (exclusiveStartKey);
+
+  return members;
+}
+
+function registeredMemberFromRecord(
+  item: Record<string, unknown>,
+): RegisteredMember | null {
+  const pk = typeof item.PK === "string" ? item.PK : "";
+  const sk = typeof item.SK === "string" ? item.SK : "";
+
+  if (
+    !pk.startsWith(MEMBER_KEY_PREFIX) ||
+    sk !== pk ||
+    !studentIdFromMemberKey(pk)
+  ) {
+    return null;
+  }
+
+  return {
+    full_name: typeof item.full_name === "string" ? item.full_name : "",
+    student_id:
+      typeof item.student_id === "string" && item.student_id
+        ? item.student_id
+        : studentIdFromMemberKey(pk),
+    email: typeof item.email === "string" ? item.email : "",
   };
 }
 

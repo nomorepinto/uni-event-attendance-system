@@ -18,6 +18,7 @@ const adminNavItems = [
   { href: "/scanner", label: "Scanner" },
   { href: "/addevent", label: "Add Event" },
   { href: "/organizations", label: "Organizations" },
+  { href: "/members", label: "Members" },
 ] as const;
 
 const navItemClassName = segmentedControlItemVariants({

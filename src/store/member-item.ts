@@ -5,6 +5,7 @@ export interface Member {
   student_id: string;
   course: string;
   department: string;
+  email: string;
   current_organization: string;
   registration_version: number;
 }

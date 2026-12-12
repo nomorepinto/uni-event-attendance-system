@@ -12,6 +12,7 @@ import type { Member } from "@/store/member-item";
  * student_id: string       // studentNumber (guests: assigned by the server)
  * course: string           // programYear (guests: empty)
  * department: string       // guests: empty
+ * email: string            // never collected by the form
  * current_organization: string
  */
 export interface StudentFormData {
@@ -62,6 +63,7 @@ export const useStudentFormStore = create<StudentFormState>((set, get) => ({
       student_id: studentId,
       course: state.isGuest ? "" : state.programYear.trim(),
       department: state.isGuest ? "" : state.department.trim(),
+      email: "",
       current_organization:
         state.organizationSelection === NO_ORGANIZATION_VALUE
           ? ""
