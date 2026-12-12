@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { dynamodb, tableName } from "@/lib/dynamodb/client";
 import { getOrganization } from "@/lib/dynamodb/organizations";
+import type { RegisteredMember } from "@/lib/members";
 import {
   memberItemKey,
   usernameFromMemberKey,
@@ -236,6 +237,49 @@ export async function updateMemberCurrentOrganization(
 
     throw error;
   }
+}
+
+/**
+ * Reads every member identity item. Uses the same partition-key filter as
+ * countMemberItems, so the admin list and the landing-page tally always describe
+ * the same population, and pages through LastEvaluatedKey until the scan is
+ * exhausted. Attendance rows carry "MEMBER#" only in their sort key, so the
+ * filter alone cannot pick them up.
+ *
+ * The projection covers three columns, so the result is a RegisteredMember view
+ * rather than a Member: the unprojected attributes would arrive as the same empty
+ * string that an unassigned course or department legitimately has.
+ */
+export async function listMembers(): Promise<RegisteredMember[]> {
+  const members: RegisteredMember[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+
+  do {
+    const result = await dynamodb.send(
+      new ScanCommand({
+        TableName: tableName(),
+        FilterExpression: "begins_with(#pk, :prefix)",
+        ExpressionAttributeNames: { "#pk": "PK" },
+        ExpressionAttributeValues: { ":prefix": "MEMBER#" },
+        ProjectionExpression: "PK, SK, full_name, student_id, email",
+        ExclusiveStartKey: exclusiveStartKey,
+      }),
+    );
+
+    for (const item of result.Items ?? []) {
+      const member = memberFromRecord(item as Record<string, unknown>);
+      if (!member) {
+        continue;
+      }
+
+      const { full_name, student_id, email } = member;
+      members.push({ full_name, student_id, email });
+    }
+
+    exclusiveStartKey = result.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  return members;
 }
 
 export async function getMembers(

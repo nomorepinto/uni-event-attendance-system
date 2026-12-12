@@ -1,0 +1,82 @@
+{
+  "skills": {
+    "architect": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "54a9011efab913c311ebc54b1ba8f8832c0c36fe4d3d8cd17cf4876ffe7c9b63",
+      "skillPath": "skills/architect/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "blast-radius": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "0757c44120a174426d00dc1d5f30dcc0c69b13e39fa406038b427aad090a915e",
+      "skillPath": "skills/blast-radius/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "bro": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "21e4c97e1caa40e0893625fb330715fd8e50b2983bbda4705e06fed6d111a8ef",
+      "skillPath": "skills/bro/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "in-your-own-words": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "017efd169f3531506fe94b9d867ebfe7ffbca3674f1e380cb45e09155064b7da",
+      "skillPath": "skills/in-your-own-words/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "ketchup": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "1571f974193a6651751dfa5314dedd63166f7d2a1097acf91d5c3f3fb6f80f8a",
+      "skillPath": "skills/ketchup/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "no-comments": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "db76bb1fb48014940b1f21d042077e85e0b317427e8184306b224414bd258c98",
+      "skillPath": "skills/no-comments/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "no-prose": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "688a97aec81540eb19c38c1824ea437eb0a0f7aa0e1b83c509ba2ceae5119466",
+      "skillPath": "skills/no-prose/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "poteto-mode": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "9dc8a5285d047763efd8edcb78a552b663a9fdf5ecb4dcf75548496430f5d5af",
+      "skillPath": "skills/poteto-mode/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "sharpen": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "242229b951432870ae909a52dabefd5114573f33ff6dd027b3aae632a8594969",
+      "skillPath": "skills/sharpen/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "typescript-best-practices": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "564c9de7156671d091801311af1bff19dabdcac091d1b159a1a82b8f2f5712d6",
+      "skillPath": "skills/typescript-best-practices/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    },
+    "unslop": {
+      "commit": "94ebba6275c36a116d99b2057deb94ae8123bcd4",
+      "computedHash": "16b4c6af803d25028b40af775bc42a1c9ce85c741c7d117054c781f8e40d6f47",
+      "skillPath": "skills/unslop/SKILL.md",
+      "source": "backnotprop/pstack",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -352,3 +352,25 @@ export async function requireSuperAdminApi(): Promise<NextResponse | null> {
 
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
+
+/**
+ * API guard requiring either admin tier. Attendees authenticate, so they get a
+ * 403 rather than the 401 reserved for an unusable session.
+ */
+export async function requireAdminApi(): Promise<NextResponse | null> {
+  let verified = await verifyAccessCookie();
+
+  if (verified.status === "expired" || verified.status === "missing") {
+    verified = await persistRefreshedSession();
+  }
+
+  if (verified.status === "ok" && resolveRole(verified.groups) !== "attendee") {
+    return null;
+  }
+
+  if (verified.status === "ok") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
