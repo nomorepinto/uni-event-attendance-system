@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  AdminAddUserToGroupCommand,
   AdminCreateUserCommand,
   AdminGetUserCommand,
   AdminListGroupsForUserCommand,
@@ -10,6 +11,7 @@ import {
   ConfirmSignUpCommand,
   ForgotPasswordCommand,
   InitiateAuthCommand,
+  ListUsersInGroupCommand,
   ResendConfirmationCodeCommand,
   RespondToAuthChallengeCommand,
   type AttributeType,
@@ -303,6 +305,81 @@ export async function verifyAdminAccount(email: string): Promise<string> {
     if (error instanceof CognitoError) {
       throw error;
     }
+    rethrow(error);
+  }
+}
+
+/**
+ * Lists the lower-cased emails of every account in a Cognito group. The pool
+ * stores a generated UUID as the user name, so each group member's username is
+ * resolved back to its email (cached) before it is returned. Used by the
+ * super-admin /accounts registry to show who holds admin / super-admin access.
+ */
+export async function listGroupEmails(groupName: string): Promise<string[]> {
+  const config = getCognitoConfig();
+  const emails: string[] = [];
+  let nextToken: string | undefined;
+
+  try {
+    do {
+      const result = await getClient().send(
+        new ListUsersInGroupCommand({
+          UserPoolId: config.userPoolId,
+          GroupName: groupName,
+          Limit: 60,
+          ...(nextToken ? { NextToken: nextToken } : {}),
+        }),
+      );
+
+      for (const user of result.Users ?? []) {
+        const username = typeof user.Username === "string" ? user.Username : "";
+        if (!username) {
+          continue;
+        }
+        const email = await emailForUsername(username);
+        if (email) {
+          emails.push(email);
+        }
+      }
+
+      nextToken = result.NextToken ?? undefined;
+    } while (nextToken);
+  } catch (error) {
+    rethrow(error);
+  }
+
+  return Array.from(new Set(emails));
+}
+
+/**
+ * Grants an existing Cognito account membership of a group. The email is passed
+ * to AdminGetUser first (which accepts the email alias) so a missing account
+ * surfaces as UserNotFoundException and the add uses the pool's stored user
+ * name rather than the alias. Does nothing special if already a member.
+ */
+export async function addAccountToGroup(
+  email: string,
+  groupName: string,
+): Promise<void> {
+  const config = getCognitoConfig();
+  const alias = email.trim().toLocaleLowerCase("en-US");
+
+  try {
+    const user = await getClient().send(
+      new AdminGetUserCommand({
+        UserPoolId: config.userPoolId,
+        Username: alias,
+      }),
+    );
+
+    await getClient().send(
+      new AdminAddUserToGroupCommand({
+        UserPoolId: config.userPoolId,
+        GroupName: groupName,
+        Username: user.Username ?? alias,
+      }),
+    );
+  } catch (error) {
     rethrow(error);
   }
 }

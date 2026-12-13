@@ -21,6 +21,7 @@ const navItemsByRole: Record<UserRole, readonly { href: string; label: string }[
     { href: "/scan", label: "Scanner" },
     { href: "/events", label: "Add Event" },
     { href: "/organizations", label: "Organizations" },
+    { href: "/accounts", label: "Accounts" },
     { href: "/members", label: "Members" },
   ],
 };

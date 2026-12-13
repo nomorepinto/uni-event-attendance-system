@@ -79,6 +79,44 @@ export function parseMemberRegistrationInput(
   };
 }
 
+export type OrganizerRegistrationInput = {
+  email: string;
+};
+
+export type OrganizerRegistrationInputResult =
+  | { ok: true; value: OrganizerRegistrationInput }
+  | { ok: false; reason: "invalid" | "invalid-email" };
+
+/**
+ * Parses the event-organizer registration. Unlike an attendee, an organizer only
+ * needs a Cognito account, so just the email is collected here — any valid
+ * address is accepted (no Mapúa-domain rule, no student profile fields). The
+ * password is validated separately by the caller.
+ */
+export function parseOrganizerRegistrationInput(
+  input: unknown,
+): OrganizerRegistrationInputResult {
+  if (typeof input !== "object" || input === null) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const record = input as Record<string, unknown>;
+  const email =
+    typeof record.email === "string"
+      ? record.email.trim().toLocaleLowerCase("en-US")
+      : "";
+
+  if (!email) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  if (!EMAIL_PATTERN.test(email)) {
+    return { ok: false, reason: "invalid-email" };
+  }
+
+  return { ok: true, value: { email } };
+}
+
 export const PASSWORD_MIN_LENGTH = 8;
 
 export type PasswordRule = { label: string; met: boolean };

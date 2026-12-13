@@ -8,10 +8,17 @@ import { registerMember } from "@/lib/dynamodb/members";
 import {
   isPasswordStrong,
   parseMemberRegistrationInput,
+  parseOrganizerRegistrationInput,
 } from "@/lib/member-registration";
 import { MAX_STUDENT_NUMBER_LENGTH } from "@/lib/students";
 
 export const dynamic = "force-dynamic";
+
+function readPassword(body: unknown): string {
+  return typeof body === "object" && body !== null && "password" in body
+    ? String((body as { password: unknown }).password ?? "")
+    : "";
+}
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -19,6 +26,65 @@ export async function POST(request: NextRequest) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const accountType =
+    typeof body === "object" && body !== null && "accountType" in body
+      ? String((body as { accountType: unknown }).accountType ?? "")
+      : "";
+  const password = readPassword(body);
+
+  // Event organizers are provisioned as a bare Cognito account — no student
+  // profile is written to DynamoDB, and any valid email is accepted (org
+  // addresses are usually not Mapúa domains). Admin access is granted later by a
+  // super-admin on /accounts, so the client shows a next-steps guide instead of
+  // logging the account in.
+  if (accountType === "organizer") {
+    const organizer = parseOrganizerRegistrationInput(body);
+
+    if (!organizer.ok) {
+      return NextResponse.json(
+        organizer.reason === "invalid-email"
+          ? { error: "Enter a valid email address." }
+          : { error: "Please complete all required fields." },
+        { status: 400 },
+      );
+    }
+
+    if (!isPasswordStrong(password)) {
+      return NextResponse.json(
+        {
+          error:
+            "Password must be at least 8 characters and include upper case, lower case, a number, and a special character.",
+        },
+        { status: 400 },
+      );
+    }
+
+    try {
+      await signUpAttendee({
+        email: organizer.value.email,
+        password,
+        fullName: organizer.value.email,
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          accountType: "organizer",
+          needsConfirmation: false,
+          email: organizer.value.email,
+        },
+        { status: 201 },
+      );
+    } catch (error) {
+      console.error("Organizer registration failed:", error);
+      const code = error instanceof CognitoError ? error.code : "Generic";
+      return NextResponse.json(
+        { error: cognitoErrorMessage(code), code },
+        { status: code === "UsernameExistsException" ? 409 : 400 },
+      );
+    }
   }
 
   const parsed = parseMemberRegistrationInput(body);
@@ -57,10 +123,6 @@ export async function POST(request: NextRequest) {
   }
 
   const { email, fullName, studentId, programYear, department } = parsed.value;
-  const password =
-    typeof body === "object" && body !== null && "password" in body
-      ? String((body as { password: unknown }).password ?? "")
-      : "";
 
   if (!isPasswordStrong(password)) {
     return NextResponse.json(

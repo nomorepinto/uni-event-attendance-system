@@ -14,6 +14,16 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Fieldset } from "@/components/ui/fieldset";
 import { Form } from "@/components/ui/form";
@@ -90,6 +100,10 @@ const stepTitles: Record<AuthDialogStep, string> = {
   "new-password": "Set a new password",
 };
 
+// Contact address shown in the post-registration guide for event organizers,
+// who must request admin access before their account can be used.
+const ORGANIZER_CONTACT_EMAIL = "awsmumakati@gmail.com";
+
 export function AuthDialog({
   onOpenChange,
   open,
@@ -116,6 +130,11 @@ export function AuthDialog({
   const [department, setDepartment] = useState<SelectOption | null>(null);
   // Bumped to reset uncontrolled Form fields between steps.
   const [formKey, setFormKey] = useState(0);
+  // When checked, the register form collects only Cognito details (email +
+  // password) and skips the DynamoDB attendee profile fields.
+  const [asOrganizer, setAsOrganizer] = useState(false);
+  // Drives the next-steps guide shown after an organizer account is created.
+  const [organizerDone, setOrganizerDone] = useState(false);
 
   // Reset step-scoped state when the step changes within one mount. The dialog
   // is remounted (via key) for each open, so only in-session transitions need
@@ -126,6 +145,7 @@ export function AuthDialog({
     setError(null);
     setNotice(null);
     setCode("");
+    setAsOrganizer(false);
     setFormKey((current) => current + 1);
   }
 
@@ -185,6 +205,38 @@ export function AuthDialog({
   }
 
   async function handleRegisterSubmit(values: Record<string, unknown>) {
+    // Organizer registration only creates the Cognito account (no DynamoDB
+    // profile, no Mapúa-domain rule), so the attendee capacity guard does not
+    // apply. On success we show a next-steps guide instead of logging in, since
+    // the account has no admin group until a super-admin grants one on /accounts.
+    if (asOrganizer) {
+      await runStep(async () => {
+        const response = await fetch("/api/auth/register", {
+          body: JSON.stringify({
+            email: submittedEmail,
+            password: String(values.password ?? ""),
+            accountType: "organizer",
+          }),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+        });
+        const data = await readResponseJson(response);
+
+        if (!response.ok) {
+          throw new Error(
+            apiErrorMessage(
+              data,
+              "Could not create your organizer account. Try again.",
+            ),
+          );
+        }
+
+        setPassword("");
+        setOrganizerDone(true);
+      });
+      return;
+    }
+
     // Capacity guard: warn on every register attempt once the member items
     // exceed the limit, and pause sign-ups (do not hit /api/auth/register).
     if (capacityReached) {
@@ -345,6 +397,7 @@ export function AuthDialog({
   }
 
   return (
+    <>
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogPopup className="max-w-md" portalProps={{ container: portalContainer }}>
         <DialogHeader>
@@ -443,12 +496,33 @@ export function AuthDialog({
                   </Alert>
                 ) : null}
                 <EmailField onChange={setEmail} value={email} />
+                <Field className="w-full" name="account_type">
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={asOrganizer}
+                      onCheckedChange={(checked) =>
+                        setAsOrganizer(Boolean(checked))
+                      }
+                    />
+                    Register as an event organizer
+                  </label>
+                  {asOrganizer ? (
+                    <Alert className="mt-2" variant="error">
+                      <AlertDescription>
+                        You are registering as an event organizer, not an event
+                        attendee.
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
+                </Field>
                 <PasswordFields
                   helper={
                     <PasswordChecklist password={password} />
                   }
                   onPasswordChange={setPassword}
                 />
+                {!asOrganizer ? (
+                  <>
                 <Field className="w-full" name="full_name">
                   <FieldLabel>Student name</FieldLabel>
                   <Input
@@ -515,6 +589,8 @@ export function AuthDialog({
                     </SelectPopup>
                   </Select>
                 </Field>
+                  </>
+                ) : null}
               </DialogPanel>
               <DialogFooter>
                 <Button
@@ -669,6 +745,47 @@ export function AuthDialog({
         </Fieldset>
       </DialogPopup>
     </Dialog>
+
+      <AlertDialog
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setOrganizerDone(false);
+            close();
+          }
+        }}
+        open={organizerDone}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              You&apos;re registered as an event organizer
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Your account is created. Follow these steps to start using it:
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ol className="flex flex-col gap-2 px-6 pb-4 text-sm">
+            <li>
+              Email{" "}
+              <strong className="text-foreground">
+                {ORGANIZER_CONTACT_EMAIL}
+              </strong>{" "}
+              with your organization email and the name of your
+              organization/acronym.
+            </li>
+            <li>Wait for admin access.</li>
+            <li>Your account is now usable.</li>
+          </ol>
+          <AlertDialogFooter>
+            <AlertDialogClose
+              render={<Button type="button" variant="outline" />}
+            >
+              Got it
+            </AlertDialogClose>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
