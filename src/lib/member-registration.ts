@@ -29,6 +29,18 @@ const MAPUA_EMAIL_PATTERN = /@(mymail\.)?mapua\.edu\.ph$/;
 // form. Compared with a strict `>` (i.e. triggers at limit + 1).
 export const REGISTRATION_MEMBER_LIMIT = 3000;
 
+export type MemberRegistrationParseOptions = {
+  /**
+   * Whether to apply the Mapúa-domain rule. It is a sign-up policy: it only
+   * makes sense while the attendee is typing the address. When the email comes
+   * from an existing session (profile completion / re-registration) it is
+   * authoritative and unchangeable, so enforcing it there leaves accounts
+   * created before the rule unable to save their details, reported as a
+   * generic "complete all required fields" error. Defaults to true.
+   */
+  enforceMapuaDomain?: boolean;
+};
+
 /**
  * Parses and normalizes the attendee registration profile. Email and password
  * are handled by the Cognito sign-up call; the remaining fields are persisted
@@ -36,6 +48,7 @@ export const REGISTRATION_MEMBER_LIMIT = 3000;
  */
 export function parseMemberRegistrationInput(
   input: unknown,
+  { enforceMapuaDomain = true }: MemberRegistrationParseOptions = {},
 ): MemberRegistrationInputResult {
   if (typeof input !== "object" || input === null) {
     return { ok: false, reason: "invalid" };
@@ -61,7 +74,7 @@ export function parseMemberRegistrationInput(
     return { ok: false, reason: "invalid-email" };
   }
 
-  if (!MAPUA_EMAIL_PATTERN.test(email)) {
+  if (enforceMapuaDomain && !MAPUA_EMAIL_PATTERN.test(email)) {
     return { ok: false, reason: "non-mapua-email" };
   }
 
@@ -77,6 +90,44 @@ export function parseMemberRegistrationInput(
     ok: true,
     value: { email, fullName, studentId, programYear, department },
   };
+}
+
+export type OrganizerRegistrationInput = {
+  email: string;
+};
+
+export type OrganizerRegistrationInputResult =
+  | { ok: true; value: OrganizerRegistrationInput }
+  | { ok: false; reason: "invalid" | "invalid-email" };
+
+/**
+ * Parses the event-organizer registration. Unlike an attendee, an organizer only
+ * needs a Cognito account, so just the email is collected here — any valid
+ * address is accepted (no Mapúa-domain rule, no student profile fields). The
+ * password is validated separately by the caller.
+ */
+export function parseOrganizerRegistrationInput(
+  input: unknown,
+): OrganizerRegistrationInputResult {
+  if (typeof input !== "object" || input === null) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const record = input as Record<string, unknown>;
+  const email =
+    typeof record.email === "string"
+      ? record.email.trim().toLocaleLowerCase("en-US")
+      : "";
+
+  if (!email) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  if (!EMAIL_PATTERN.test(email)) {
+    return { ok: false, reason: "invalid-email" };
+  }
+
+  return { ok: true, value: { email } };
 }
 
 export const PASSWORD_MIN_LENGTH = 8;
