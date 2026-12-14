@@ -29,6 +29,18 @@ const MAPUA_EMAIL_PATTERN = /@(mymail\.)?mapua\.edu\.ph$/;
 // form. Compared with a strict `>` (i.e. triggers at limit + 1).
 export const REGISTRATION_MEMBER_LIMIT = 2000;
 
+export type MemberRegistrationParseOptions = {
+  /**
+   * Whether to apply the Mapúa-domain rule. It is a sign-up policy: it only
+   * makes sense while the attendee is typing the address. When the email comes
+   * from an existing session (profile completion / re-registration) it is
+   * authoritative and unchangeable, so enforcing it there leaves accounts
+   * created before the rule unable to save their details, reported as a
+   * generic "complete all required fields" error. Defaults to true.
+   */
+  enforceMapuaDomain?: boolean;
+};
+
 /**
  * Parses and normalizes the attendee registration profile. Email and password
  * are handled by the Cognito sign-up call; the remaining fields are persisted
@@ -36,6 +48,7 @@ export const REGISTRATION_MEMBER_LIMIT = 2000;
  */
 export function parseMemberRegistrationInput(
   input: unknown,
+  { enforceMapuaDomain = true }: MemberRegistrationParseOptions = {},
 ): MemberRegistrationInputResult {
   if (typeof input !== "object" || input === null) {
     return { ok: false, reason: "invalid" };
@@ -61,7 +74,7 @@ export function parseMemberRegistrationInput(
     return { ok: false, reason: "invalid-email" };
   }
 
-  if (!MAPUA_EMAIL_PATTERN.test(email)) {
+  if (enforceMapuaDomain && !MAPUA_EMAIL_PATTERN.test(email)) {
     return { ok: false, reason: "non-mapua-email" };
   }
 

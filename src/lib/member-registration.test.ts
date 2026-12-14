@@ -99,6 +99,53 @@ test("rejects an email outside the Mapúa domains", () => {
   );
 });
 
+test("profile completion skips the domain rule but keeps the field rules", () => {
+  // The email comes from the session on /api/member/profile, so a non-Mapúa
+  // account can still save re-entered student details.
+  assert.deepEqual(
+    parseMemberRegistrationInput(
+      {
+        email: "juan.delacruz@gmail.com",
+        full_name: "Student Name",
+        student_id: "2024105858",
+        program_year: "CS - 3",
+      },
+      { enforceMapuaDomain: false },
+    ),
+    {
+      ok: true,
+      value: {
+        email: "juan.delacruz@gmail.com",
+        fullName: "Student Name",
+        studentId: "2024105858",
+        programYear: "CS - 3",
+        department: "",
+      },
+    },
+  );
+
+  assert.deepEqual(
+    parseMemberRegistrationInput(
+      {
+        email: "juan.delacruz@gmail.com",
+        full_name: "Student Name",
+        student_id: "",
+        program_year: "CS - 3",
+      },
+      { enforceMapuaDomain: false },
+    ),
+    { ok: false, reason: "invalid" },
+  );
+
+  assert.deepEqual(
+    parseMemberRegistrationInput(
+      { email: "not-an-email", full_name: "Student Name" },
+      { enforceMapuaDomain: false },
+    ),
+    { ok: false, reason: "invalid-email" },
+  );
+});
+
 test("password policy requires length and all character classes", () => {
   assert.equal(isPasswordStrong("Sh1!"), false);
   assert.equal(isPasswordStrong("alllowercase1!"), false);

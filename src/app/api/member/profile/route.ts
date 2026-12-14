@@ -25,11 +25,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  // The account email is authoritative from the session, not the request.
-  const parsed = parseMemberRegistrationInput({
-    ...(typeof body === "object" && body !== null ? body : {}),
-    email: session.username,
-  });
+  // The account email is authoritative from the session, not the request, so
+  // the Mapúa-domain sign-up rule is skipped here: an account created before
+  // that rule existed (or one an administrator opened on another domain) would
+  // otherwise be told to "complete all required fields" while every field is
+  // filled and the address itself is not editable.
+  const parsed = parseMemberRegistrationInput(
+    {
+      ...(typeof body === "object" && body !== null ? body : {}),
+      email: session.username,
+    },
+    { enforceMapuaDomain: false },
+  );
 
   if (!parsed.ok) {
     return NextResponse.json(
@@ -37,8 +44,9 @@ export async function POST(request: NextRequest) {
         error:
           parsed.reason === "student-number-too-long"
             ? `Student number cannot exceed ${MAX_STUDENT_NUMBER_LENGTH} characters`
-            : parsed.reason === "invalid-email"
-              ? "Enter a valid email address."
+            : parsed.reason === "invalid-email" ||
+              parsed.reason === "non-mapua-email"
+              ? "This account does not have a usable email address. Contact an administrator."
               : "Please complete all required fields.",
       },
       { status: 400 },
