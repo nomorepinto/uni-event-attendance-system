@@ -27,7 +27,7 @@ const MAPUA_EMAIL_PATTERN = /@(mymail\.)?mapua\.edu\.ph$/;
 // Capacity guard: once the table holds more than this many member items, the
 // landing page surfaces a warning each time someone opens/uses the register
 // form. Compared with a strict `>` (i.e. triggers at limit + 1).
-export const REGISTRATION_MEMBER_LIMIT = 2000;
+export const REGISTRATION_MEMBER_LIMIT = 3000;
 
 /**
  * Parses and normalizes the attendee registration profile. Email and password
