@@ -642,12 +642,20 @@ export function AuthDialog({
               key={formKey}
               onFormSubmit={handleForgotSubmit}
             >
-              <DialogPanel>
+              <DialogPanel className="flex flex-col gap-4">
                 <EmailField
                   error="Enter the email you registered with."
                   onChange={setEmail}
                   value={email}
                 />
+                <Alert variant="warning">
+                  <AlertDescription>
+                    Password resets are still under construction, so your 6-digit
+                    code may not arrive. If it doesn&apos;t, please approach the
+                    registration table and we&apos;ll reset your password for you
+                    on the spot.
+                  </AlertDescription>
+                </Alert>
               </DialogPanel>
               <DialogFooter>
                 <Button
