@@ -26,8 +26,14 @@ const MAPUA_EMAIL_PATTERN = /@(mymail\.)?mapua\.edu\.ph$/;
 
 // Capacity guard: once the table holds more than this many member items, the
 // landing page surfaces a warning each time someone opens/uses the register
-// form. Compared with a strict `>` (i.e. triggers at limit + 1).
-export const REGISTRATION_MEMBER_LIMIT = 3000;
+// form. Compared with a strict `>` (i.e. triggers at limit + 1). Read from the
+// MEMBER_LIMIT env var; 0, unset or invalid means no member limit.
+function readMemberLimit(): number {
+  const parsed = Number.parseInt(process.env.MEMBER_LIMIT?.trim() ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export const REGISTRATION_MEMBER_LIMIT = readMemberLimit();
 
 export type MemberRegistrationParseOptions = {
   /**

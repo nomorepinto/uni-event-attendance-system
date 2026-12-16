@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardDescription,
   CardHeader,
   CardPanel,
@@ -35,6 +36,11 @@ import {
   memberPageCount,
   sliceMemberPage,
 } from "@/lib/members";
+import {
+  apiErrorMessage,
+  readResponseJson,
+  requestErrorMessage,
+} from "@/lib/request-errors";
 import { useMembersStore } from "@/store/useMembersStore";
 
 export function RegisteredMembers() {
@@ -44,10 +50,49 @@ export function RegisteredMembers() {
   const membersLoading = useMembersStore((state) => state.membersLoading);
   const loadMembers = useMembersStore((state) => state.loadMembers);
   const [pageIndex, setPageIndex] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     void loadMembers();
   }, [loadMembers]);
+
+  // The CSV is assembled on the server from every member item, so it carries
+  // the columns this paginated table does not show (program year, department,
+  // organization) and is not limited to the current page.
+  async function handleExportCsv() {
+    setExporting(true);
+    setExportError(null);
+
+    try {
+      const response = await fetch("/api/members/export", { cache: "no-store" });
+      if (!response.ok) {
+        const data = await readResponseJson(response);
+        throw new Error(
+          apiErrorMessage(data, "Failed to download the member list."),
+        );
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "registered-members.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(
+        requestErrorMessage(
+          error,
+          "Could not download the member list. Please try again.",
+        ),
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const pageCount = memberPageCount(members.length, MEMBER_PAGE_SIZE);
   const currentPage = clampMemberPageIndex(pageIndex, pageCount);
@@ -114,8 +159,27 @@ export function RegisteredMembers() {
               ? "No members registered yet."
               : `Rows ${firstRow}-${lastRow} of ${members.length}.`}
           </CardDescription>
+          <CardAction>
+            <Button
+              disabled={membersLoading || members.length === 0 || exporting}
+              loading={exporting}
+              onClick={() => void handleExportCsv()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Download Members CSV
+            </Button>
+          </CardAction>
         </CardHeader>
-        <CardPanel>
+        <CardPanel className="flex flex-col gap-4">
+          {exportError ? (
+            <Alert variant="error">
+              <CircleAlertIcon />
+              <AlertTitle>Export failed</AlertTitle>
+              <AlertDescription>{exportError}</AlertDescription>
+            </Alert>
+          ) : null}
           <Table>
             <TableHeader>
               <TableRow>
