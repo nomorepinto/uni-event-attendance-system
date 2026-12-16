@@ -21,7 +21,9 @@ export default async function HomePage() {
   } catch {
     memberCount = 0;
   }
-  const capacityReached = memberCount > REGISTRATION_MEMBER_LIMIT;
+  // REGISTRATION_MEMBER_LIMIT of 0 means no member limit (MEMBER_LIMIT env).
+  const capacityReached =
+    REGISTRATION_MEMBER_LIMIT > 0 && memberCount > REGISTRATION_MEMBER_LIMIT;
 
   // `/` is the public concert landing for everyone. Signed-in attendees reach
   // their QR ticket on /dashboard; admins get the role-aware nav in the header.

@@ -251,6 +251,42 @@ export async function listMembers(): Promise<RegisteredMember[]> {
   return members;
 }
 
+/**
+ * Reads every member item with the attributes the roster CSV needs: the three
+ * list columns plus program year, department and the stored organization
+ * reference. Same filter and paging as listMembers, so the export always
+ * describes the same population as the count shown on the roster page.
+ */
+export async function listMemberDetails(): Promise<Member[]> {
+  const members: Member[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+
+  do {
+    const result = await dynamodb.send(
+      new ScanCommand({
+        TableName: tableName(),
+        FilterExpression: "begins_with(#pk, :prefix)",
+        ExpressionAttributeNames: { "#pk": "PK" },
+        ExpressionAttributeValues: { ":prefix": "MEMBER#" },
+        ProjectionExpression:
+          "PK, SK, full_name, student_id, email, course, department, current_organization",
+        ExclusiveStartKey: exclusiveStartKey,
+      }),
+    );
+
+    for (const item of result.Items ?? []) {
+      const member = memberFromRecord(item as Record<string, unknown>);
+      if (member) {
+        members.push(member);
+      }
+    }
+
+    exclusiveStartKey = result.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  return members;
+}
+
 export async function getMembers(
   memberKeys: string[],
 ): Promise<Map<string, Member>> {
