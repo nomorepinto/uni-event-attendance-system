@@ -104,6 +104,11 @@ const stepTitles: Record<AuthDialogStep, string> = {
 // who must request admin access before their account can be used.
 const ORGANIZER_CONTACT_EMAIL = "awsmumakati@gmail.com";
 
+// Temporarily hides the "Register as an event organizer" checkbox on the sign-up
+// form. Flip to true to restore it; the organizer submit path and its post
+// registration guide below stay intact so nothing else needs to change.
+const SHOW_ORGANIZER_SIGNUP = false;
+
 export function AuthDialog({
   onOpenChange,
   open,
@@ -496,6 +501,7 @@ export function AuthDialog({
                   </Alert>
                 ) : null}
                 <EmailField onChange={setEmail} value={email} />
+                {SHOW_ORGANIZER_SIGNUP ? (
                 <Field className="w-full" name="account_type">
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
@@ -515,6 +521,7 @@ export function AuthDialog({
                     </Alert>
                   ) : null}
                 </Field>
+                ) : null}
                 <PasswordFields
                   helper={
                     <PasswordChecklist password={password} />
