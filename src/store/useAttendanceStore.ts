@@ -53,6 +53,7 @@ interface AttendanceState {
   setCurrentMember: (member: Member | null) => void;
   addAttendanceRecord: (member: Member) => AttendanceRecord | null;
   updateLeftAt: (member: Member) => AttendanceRecord | null;
+  syncOrganizationsFromRescan: (member: Member) => void;
   removeAttendanceRecord: (id: string) => void;
   setAttendanceHistory: (records: AttendanceRecord[]) => void;
   replaceAttendanceForEvent: (eventPK: string, records: AttendanceRecord[]) => void;
@@ -199,6 +200,29 @@ export const useAttendanceStore = create<AttendanceState>()(
     });
 
     return record;
+  },
+
+  // Refreshes attendee rows from a rescan after the member changed
+  // organizations: the frozen member_organization and the joined member
+  // snapshot follow the member item, without touching scannedAt/leftAt.
+  syncOrganizationsFromRescan: (member) => {
+    const eventPK = useEventsStore.getState().selectedEventPK;
+    if (!eventPK) {
+      return;
+    }
+
+    const memberSK = member.SK || member.PK;
+    set((state) => ({
+      attendanceHistory: state.attendanceHistory.map((record) =>
+        record.PK === eventPK && record.SK === memberSK
+          ? {
+              ...record,
+              member: { ...member },
+              member_organization: member.current_organization,
+            }
+          : record,
+      ),
+    }));
   },
 
   updateLeftAt: (member) => {

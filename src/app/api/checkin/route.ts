@@ -81,7 +81,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true }, { status: 200 });
+    // Rescan after the member changed organizations: the attendee row now
+    // carries the new organization, so report it instead of a plain success.
+    return NextResponse.json(
+      {
+        success: true,
+        ...(result.status === "organization-updated"
+          ? { organizationUpdated: true }
+          : {}),
+      },
+      { status: 200 },
+    );
   } catch (error) {
     console.error("Error in POST /api/checkin:", error);
     return NextResponse.json(

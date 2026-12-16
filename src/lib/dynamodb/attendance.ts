@@ -15,6 +15,7 @@ import {
 export type CheckInResult =
   | { status: "created" }
   | { status: "already-checked-in" }
+  | { status: "organization-updated" }
   | { status: "member-not-found" };
 
 export type LeaveResult =
@@ -85,12 +86,33 @@ export async function checkIn(
         new GetCommand({
           TableName: tableName(),
           Key: { PK: eventPK, SK: memberSK },
-          ProjectionExpression: "PK, SK",
+          ProjectionExpression: "PK, SK, member_organization",
         }),
       );
-      return existing.Item
-        ? { status: "already-checked-in" }
-        : { status: "created" };
+      if (!existing.Item) {
+        return { status: "created" };
+      }
+
+      // A rescan after the member changed organizations refreshes the frozen
+      // attendee organization instead of bouncing the scan. Entry time, leave
+      // time, and the original timestamp are left untouched.
+      const storedOrganization =
+        typeof existing.Item.member_organization === "string"
+          ? existing.Item.member_organization.trim()
+          : "";
+      if (storedOrganization !== memberOrganization) {
+        await dynamodb.send(
+          new UpdateCommand({
+            TableName: tableName(),
+            Key: { PK: eventPK, SK: memberSK },
+            UpdateExpression: "SET member_organization = :org",
+            ExpressionAttributeValues: { ":org": memberOrganization },
+          }),
+        );
+        return { status: "organization-updated" };
+      }
+
+      return { status: "already-checked-in" };
     }
 
     throw error;

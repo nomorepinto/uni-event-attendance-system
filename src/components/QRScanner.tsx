@@ -18,26 +18,47 @@ import {
   requestErrorMessage,
 } from "@/lib/request-errors";
 
+type PersistResult = {
+  error: string | null;
+  /** The attendee row already existed and its organization was refreshed. */
+  organizationUpdated: boolean;
+};
+
 async function persistCheckIn(
   body: Record<string, unknown>,
   fallbackMessage: string,
   acceptConflict = false,
-): Promise<string | null> {
+): Promise<PersistResult> {
   try {
     const response = await fetch("/api/checkin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (response.ok || (acceptConflict && response.status === 409)) {
-      return null;
+    if (response.ok) {
+      const data = await readResponseJson(response);
+      const updated =
+        typeof data === "object" &&
+        data !== null &&
+        (data as { organizationUpdated?: unknown }).organizationUpdated ===
+          true;
+      return { error: null, organizationUpdated: updated };
+    }
+    if (acceptConflict && response.status === 409) {
+      return { error: null, organizationUpdated: false };
     }
 
     const data = await readResponseJson(response);
-    return apiErrorMessage(data, fallbackMessage);
+    return {
+      error: apiErrorMessage(data, fallbackMessage),
+      organizationUpdated: false,
+    };
   } catch (error) {
     console.error("Check-in persist error:", error);
-    return requestErrorMessage(error, fallbackMessage);
+    return {
+      error: requestErrorMessage(error, fallbackMessage),
+      organizationUpdated: false,
+    };
   }
 }
 
@@ -94,7 +115,7 @@ export function QRScanner() {
   const isProcessingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { setCurrentMember, addAttendanceRecord, updateLeftAt, setScanStatus, setAlert } = useAttendanceStore();
+  const { setCurrentMember, addAttendanceRecord, updateLeftAt, syncOrganizationsFromRescan, setScanStatus, setAlert } = useAttendanceStore();
   const alertMessage = useAttendanceStore((state) => state.alertMessage);
   const selectedEventPK = useEventsStore((state) => state.selectedEventPK);
   const canScan = Boolean(selectedEventPK);
@@ -186,7 +207,7 @@ export function QRScanner() {
             );
             const rawEventId = record.PK.replace(/^EVENT#/, "");
             const rawMemberId = (record.SK || member.PK).replace(/^MEMBER#/, "");
-            const persistError = await persistCheckIn(
+            const { error: persistError } = await persistCheckIn(
               {
                 eventId: rawEventId,
                 member_id: rawMemberId,
@@ -202,40 +223,52 @@ export function QRScanner() {
             return;
           }
 
-          if (existingRecord) {
-            setScanStatus("success");
-            setAlert(
-              "info",
-              `Already checked in: ${member.full_name || "Member Found"}`,
-            );
-            return;
-          }
-
+          // No local early-out for an existing row: the member may have
+          // changed organizations since the first scan, and the server
+          // refreshes the attendee's organization on such a rescan.
           const record = addAttendanceRecord(member);
           if (!record) {
             setScanStatus("error");
             setAlert("error", "Select an event before scanning");
           } else {
-            setScanStatus("success");
-            setAlert(
-              "success",
-              `Checked in: ${member.full_name || "Member Found"}`,
-            );
             const rawEventId = record.PK.replace(/^EVENT#/, "");
             const rawMemberId = (record.SK || member.PK).replace(/^MEMBER#/, "");
-            const persistError = await persistCheckIn(
-              {
-                eventId: rawEventId,
-                member_id: rawMemberId,
-                scannedAt: record.scannedAt,
-                timestamp: record.timestamp,
-              },
-              "Could not save the check-in. Please scan again.",
-              true,
-            );
+            const { error: persistError, organizationUpdated } =
+              await persistCheckIn(
+                {
+                  eventId: rawEventId,
+                  member_id: rawMemberId,
+                  scannedAt: record.scannedAt,
+                  timestamp: record.timestamp,
+                },
+                "Could not save the check-in. Please scan again.",
+                true,
+              );
             if (persistError) {
               setScanStatus("error");
               setAlert("error", persistError);
+            } else if (organizationUpdated) {
+              syncOrganizationsFromRescan(member);
+              setScanStatus("success");
+              setAlert(
+                "success",
+                `Organization updated for ${member.full_name || "Member"} — still checked in from ${record.scannedAt}`,
+              );
+            } else if (record.member_organization !== member.current_organization) {
+              // The server kept the row as-is (e.g. it was already synced or
+              // the row only exists locally); refresh the table either way.
+              syncOrganizationsFromRescan(member);
+              setScanStatus("success");
+              setAlert(
+                "info",
+                `Already checked in: ${member.full_name || "Member Found"}`,
+              );
+            } else {
+              setScanStatus("success");
+              setAlert(
+                "success",
+                `Checked in: ${member.full_name || "Member Found"}`,
+              );
             }
           }
         } else {
@@ -273,7 +306,7 @@ export function QRScanner() {
         }, 1500);
       }
     },
-    [setCurrentMember, addAttendanceRecord, updateLeftAt, setScanStatus, setAlert]
+    [setCurrentMember, addAttendanceRecord, updateLeftAt, syncOrganizationsFromRescan, setScanStatus, setAlert]
   );
 
   const startCamera = async () => {
