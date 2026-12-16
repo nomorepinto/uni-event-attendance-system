@@ -9,8 +9,13 @@ with the new password.
 
 Usage:
     python scripts/reset_cognito_password.py --email user@example.com --password 'NewPass1!'
-    python scripts/reset_cognito_password.py --email user@example.com          # prompts, hidden
+    python scripts/reset_cognito_password.py --email user@example.com          # prompts for the password
+    python scripts/reset_cognito_password.py                                   # no arguments: prompts for everything
     python scripts/reset_cognito_password.py --email user@example.com -p 'Tmp1!abc' --force-change
+
+Run with no arguments and the script asks for the email and password with
+console prompts (the password echo is suppressed via getpass where the terminal
+supports it, and falls back to visible input otherwise).
 
 The user pool id and region come from .env (COGNITO_USER_POOL_ID, AWS_REGION)
 and can be overridden with --user-pool-id / --region. Only AWS credentials with
@@ -38,11 +43,32 @@ except ImportError:
     raise SystemExit(2)
 
 
+def print_prompt(label: str) -> str:
+    """Print the prompt text, then read a line.
+
+    print() flushes before input() so the question is visible even when
+    stdout is block-buffered (e.g. piped or some Windows terminals).
+    """
+    print(label, end="", flush=True)
+    return input()
+
+
+def prompt_password(label: str) -> str:
+    """Ask for a password with a console print; hide echo when possible."""
+    try:
+        return getpass.getpass(label)
+    except (EOFError, KeyboardInterrupt):
+        raise
+    except Exception:
+        # No controlling terminal for getpass; fall back to visible input.
+        return print_prompt(label)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Set a Cognito account's password to the provided password.",
     )
-    parser.add_argument("--email", required=True, help="Account email (sign-in alias).")
+    parser.add_argument("--email", help="Account email (sign-in alias). Prompts when omitted.")
     parser.add_argument(
         "--password",
         help="New password. Prompts securely when omitted.",
@@ -134,14 +160,15 @@ def main() -> int:
         )
         return 2
 
-    email = args.email.strip().lower()
+    if args.email:
+        email = args.email.strip().lower()
+    else:
+        email = print_prompt("Account email: ").strip().lower()
     if not email:
         print("An email is required.", file=sys.stderr)
         return 2
 
-    password = args.password or getpass.getpass(
-        f"New password for {email}: "
-    )
+    password = args.password or prompt_password(f"New password for {email}: ")
     if not password:
         print("A password is required.", file=sys.stderr)
         return 2
