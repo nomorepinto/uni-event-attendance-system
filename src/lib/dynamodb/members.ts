@@ -161,37 +161,6 @@ export async function getMember(username: string): Promise<Member | null> {
 }
 
 /**
- * Writes the profile attributes onto the member item for an account whose
- * Cognito user exists but was never registered in DynamoDB (e.g. admin-created
- * accounts completing their profile from the ticket page). Existing attributes
- * such as current_organization are left untouched.
- */
-export async function upsertMemberProfile(
-  username: string,
-  details: MemberDetails,
-): Promise<void> {
-  const key = memberItemKey(username);
-
-  await dynamodb.send(
-    new UpdateCommand({
-      TableName: tableName(),
-      Key: { PK: key, SK: key },
-      UpdateExpression:
-        "SET PK = :pk, SK = :pk, email = :email, full_name = :full_name, student_id = :student_id, course = :course, department = :department, registration_version = :version",
-      ExpressionAttributeValues: {
-        ":pk": key,
-        ":email": username,
-        ":full_name": details.fullName,
-        ":student_id": details.studentId,
-        ":course": details.programYear,
-        ":department": details.department,
-        ":version": 1,
-      },
-    }),
-  );
-}
-
-/**
  * Sets the organization a member currently represents ("" clears it). The
  * organization must exist in the registry.
  */

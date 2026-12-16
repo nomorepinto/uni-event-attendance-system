@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { upsertMemberProfile } from "@/lib/dynamodb/members";
+import { registerMember } from "@/lib/dynamodb/members";
 import { parseMemberRegistrationInput } from "@/lib/member-registration";
 import { MAX_STUDENT_NUMBER_LENGTH } from "@/lib/students";
 
@@ -63,7 +63,12 @@ export async function POST(request: NextRequest) {
   const { fullName, studentId, programYear, department } = parsed.value;
 
   try {
-    await upsertMemberProfile(session.username, {
+    // Re-registration targets accounts that already have a Cognito user but no
+    // member item, so this is a create. registerMember is an idempotent Put
+    // keyed by the lower-cased email: if an item somehow already exists it
+    // returns { status: "exists" } and leaves it untouched rather than
+    // overwriting previously saved details.
+    await registerMember({
       email: session.username,
       fullName,
       studentId,
